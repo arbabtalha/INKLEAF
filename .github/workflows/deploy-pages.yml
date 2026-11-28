@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 
@@ -46,5 +47,23 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      # If the repository still has Pages set to the legacy "deploy from a
+      # branch" source, that build runs alongside this one. Let it land first,
+      # then publish the tested artifact so it is the deployment that wins.
+      - name: Let the legacy Pages build finish first
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in $(seq 1 24); do
+            status=$(gh run list --repo "$GITHUB_REPOSITORY" \
+              --workflow pages-build-deployment --commit "$GITHUB_SHA" \
+              --limit 1 --json status --jq '.[0].status // "none"')
+            if [ "$status" = "completed" ] || [ "$status" = "none" ]; then
+              echo "Legacy Pages build: $status"
+              break
+            fi
+            echo "Waiting for the legacy Pages build ($attempt/24)…"
+            sleep 5
+          done
       - id: deployment
         uses: actions/deploy-pages@v4
