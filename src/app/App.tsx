@@ -1168,7 +1168,9 @@ export default function App() {
       setUi((previous) => ({ ...previous, dialog: { id, payload }, fileOpen: false })),
     closeDialog: () => {
       setUi((previous) => ({ ...previous, dialog: null, commentDraft: '' }));
-      setTimeout(() => viewRef.current?.focus(), 0);
+      setTimeout(() => {
+        if (!uiRef.current.dialog) viewRef.current?.focus();
+      }, 0);
     },
     setFileOpen: (open: boolean) => setUi((previous) => ({ ...previous, fileOpen: open, dialog: open ? null : previous.dialog })),
     togglePane: (id: PaneId) => setUi((previous) => ({ ...previous, pane: previous.pane === id ? null : id })),
@@ -1348,7 +1350,7 @@ export default function App() {
         return;
       }
       if (!mod || event.altKey) return;
-      if (event.shiftKey && event.code === 'Digit8') {
+      if (!typing && event.shiftKey && event.code === 'Digit8') {
         event.preventDefault();
         setUi((previous) => ({ ...previous, showMarks: !previous.showMarks }));
         return;

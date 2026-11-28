@@ -52,7 +52,9 @@
 .app.is-focus .titlebar,
 .app.is-focus .tabrow,
 .app.is-focus .ribbon,
-.app.is-focus .statusbar {
+.app.is-focus .statusbar,
+.app.is-focus .side-pane,
+.app.is-focus .outline-pane {
   display: none;
 }
 
