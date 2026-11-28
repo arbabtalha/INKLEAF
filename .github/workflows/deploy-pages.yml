@@ -27,6 +27,13 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - name: Point Pages at GitHub Actions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -X PUT "repos/${GITHUB_REPOSITORY}/pages" -f build_type=workflow \
+            && echo "Pages now deploys from this workflow." \
+            || echo "Pages source is managed outside this workflow; continuing."
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
