@@ -1,0 +1,189 @@
+/* ==========================================================================
+   Print and PDF
+   The screen app is hidden; the print root carries measured pages, each one a
+   fixed sheet with its own header, footer, page number and background.
+   ========================================================================== */
+
+#print-root {
+  display: none;
+}
+
+.print-page {
+  position: relative;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+  break-after: page;
+  page-break-after: always;
+  color: #14201f;
+  --doc-ink: #14201f;
+  --doc-muted: #4e5d5b;
+  --doc-border: #cbd3d1;
+  --doc-th-bg: #eff4f2;
+  --doc-code-bg: #f3f6f5;
+  --doc-quote: #7c8d8a;
+  --doc-link: #0b6b63;
+  --doc-find: transparent;
+  --doc-comment: transparent;
+  --watermark-ink: #14201f;
+}
+
+.print-page:last-child {
+  break-after: auto;
+  page-break-after: auto;
+}
+
+.print-slice {
+  position: absolute;
+  overflow: hidden;
+}
+
+.print-content {
+  position: absolute;
+  left: 0;
+}
+
+.print-header,
+.print-footer {
+  position: absolute;
+  left: var(--print-ml);
+  right: var(--print-mr);
+  font-family: 'Carlito', Calibri, sans-serif;
+  font-size: 9pt;
+  line-height: 1.3;
+  color: #4e5d5b;
+  white-space: pre-wrap;
+}
+
+.print-header {
+  top: var(--print-mt);
+}
+
+.print-footer {
+  bottom: var(--print-mb);
+  max-width: 70%;
+}
+
+.print-page-number {
+  position: absolute;
+  right: var(--print-mr);
+  bottom: var(--print-mb);
+  font-family: 'Carlito', Calibri, sans-serif;
+  font-size: 9pt;
+  color: #4e5d5b;
+  font-variant-numeric: tabular-nums;
+}
+
+.print-watermark {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.print-watermark span {
+  transform: rotate(-24deg);
+  font-family: 'Carlito', Calibri, sans-serif;
+  font-size: 88px;
+  font-weight: 700;
+  color: rgba(20, 32, 31, 0.1);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.print-flow {
+  padding: 0 !important;
+  margin: 0 !important;
+  width: 100% !important;
+  min-height: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+  color: #14201f;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.print-flow .doc-page-break {
+  visibility: hidden;
+}
+
+.print-reflow {
+  margin: 0 auto;
+  color: #14201f;
+}
+
+.print-reflow .doc-page-gap {
+  display: none;
+}
+
+.print-notes {
+  break-before: page;
+  page-break-before: always;
+  color: #14201f;
+  font-family: 'Carlito', Calibri, sans-serif;
+  font-size: 10.5pt;
+  line-height: 1.5;
+}
+
+.print-notes__title {
+  font-family: 'Caladea', Cambria, serif;
+  font-size: 15pt;
+  margin: 0 0 10pt;
+}
+
+.print-notes__list {
+  margin: 0;
+  padding-left: 20pt;
+}
+
+.print-notes__list li {
+  margin-bottom: 5pt;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    overflow: visible !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  body > :not(#print-root) {
+    display: none !important;
+  }
+
+  #print-root {
+    display: block !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .print-page {
+    width: 100% !important;
+    height: 100% !important;
+    overflow: hidden;
+  }
+
+  .print-reflow .doc-p,
+  .print-reflow h1,
+  .print-reflow h2,
+  .print-reflow h3,
+  .print-reflow .doc-image,
+  .print-reflow table,
+  .print-reflow tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-reflow h1,
+  .print-reflow h2,
+  .print-reflow h3 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+}
