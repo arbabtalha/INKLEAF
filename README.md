@@ -4,6 +4,14 @@
 
 Built desktop-first with React 19, TypeScript and ProseMirror. All processing happens in the tab.
 
+## Live app
+
+**https://arbabtalha.github.io/INKLEAF/**
+
+No install, no account. Open the link, write, and export when you are done. Share the same link with anyone; each browser keeps its own documents.
+
+[![Deploy INKLEAF to GitHub Pages](https://github.com/arbabtalha/INKLEAF/actions/workflows/deploy-pages.yml/badge.svg)](https://github.com/arbabtalha/INKLEAF/actions/workflows/deploy-pages.yml)
+
 ---
 
 ## What it does
