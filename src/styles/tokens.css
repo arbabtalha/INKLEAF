@@ -1,0 +1,158 @@
+/* ==========================================================================
+   INKLEAF design tokens
+   One accent (deep teal), cool grey-green paper, saffron reserved for review
+   and find marks. No literals are used outside this file except in document
+   content and generated document colours, which are content, not chrome.
+   ========================================================================== */
+
+:root {
+  color-scheme: light;
+
+  /* Type */
+  --font-ui: 'DM Sans', 'Segoe UI', system-ui, sans-serif;
+  --font-brand: 'Lora', Georgia, serif;
+  --font-doc: 'Carlito', Calibri, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  --fs-11: 11.5px;
+  --fs-12: 12px;
+  --fs-13: 13px;
+  --fs-14: 14px;
+  --fs-16: 16px;
+  --fs-20: 20px;
+  --fs-24: 24px;
+  --fs-32: 32px;
+
+  /* Spacing scale */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+
+  /* Radii and motion */
+  --r-1: 4px;
+  --r-2: 6px;
+  --r-3: 10px;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur: 150ms;
+
+  /* Light surfaces */
+  --canvas: #e7ecea;
+  --canvas-deep: #dfe5e2;
+  --chrome: #f5f7f6;
+  --chrome-raised: #fbfcfb;
+  --page: #fdfffe;
+  --ink: #14201f;
+  --ink-muted: #4e5d5b;
+  --ink-faint: #7b8a87;
+  --line: #cbd3d1;
+  --line-strong: #7c8d8a;
+  --line-soft: #e2e8e6;
+
+  /* Accent */
+  --accent: #0b6b63;
+  --accent-hover: #08524c;
+  --accent-press: #063f3a;
+  --accent-tint: #dcefec;
+  --accent-tint-strong: #c2e3de;
+  --accent-on: #f8fffd;
+
+  /* Signal colours — review, find, warnings */
+  --signal: #f2b632;
+  --signal-ink: #7a5400;
+  --signal-tint: #fff1cc;
+  --danger: #b3261e;
+  --danger-tint: #fbe6e4;
+  --success: #1e6b47;
+  --success-tint: #dcefe4;
+
+  /* Collaborator hues */
+  --hue-a: #8b3a62;
+  --hue-a-tint: #f3e3ec;
+  --hue-b: #2f5d9e;
+  --hue-b-tint: #e0e9f6;
+
+  /* Page geometry */
+  --stage-bg: var(--canvas);
+  --page-shadow: 0 1px 2px rgb(20 32 31 / 8%), 0 8px 24px rgb(20 32 31 / 7%);
+  --pop-shadow: 0 2px 4px rgb(20 32 31 / 8%), 0 16px 40px rgb(20 32 31 / 16%);
+  --dialog-shadow: 0 4px 12px rgb(20 32 31 / 10%), 0 32px 80px rgb(20 32 31 / 24%);
+  --focus: 0 0 0 2px var(--page), 0 0 0 4px var(--accent);
+
+  /* Document defaults — content, overridable per document */
+  --doc-ink: #14201f;
+  --doc-link: #0b6b63;
+  --doc-find: #f2b632;
+  --doc-comment: #fff1cc;
+
+  /* Layout metrics */
+  --titlebar-h: 52px;
+  --tabrow-h: 36px;
+  --ribbon-h: 108px;
+  --statusbar-h: 30px;
+  --pane-w: 264px;
+  --side-w: 316px;
+  --ruler-h: 22px;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --canvas: #0b1211;
+  --canvas-deep: #080d0d;
+  --chrome: #172120;
+  --chrome-raised: #1b2725;
+  --page: #1c2827;
+  --ink: #e6eeec;
+  --ink-muted: #9db0ac;
+  --ink-faint: #758581;
+  --line: #2b3b39;
+  --line-strong: #55706c;
+  --line-soft: #22302e;
+
+  --accent: #4fc3b8;
+  --accent-hover: #6fd6cb;
+  --accent-press: #8fe2d9;
+  --accent-tint: #17332f;
+  --accent-tint-strong: #204641;
+  --accent-on: #06201d;
+
+  --signal: #f2c15c;
+  --signal-ink: #ffd98a;
+  --signal-tint: #3a2f14;
+  --danger: #ff8d85;
+  --danger-tint: #3d1c1a;
+  --success: #7ddba6;
+  --success-tint: #15301f;
+
+  --hue-a: #e9a7c6;
+  --hue-a-tint: #34202a;
+  --hue-b: #9dbfe9;
+  --hue-b-tint: #1b2737;
+
+  --page-shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 10px 30px rgb(0 0 0 / 35%);
+  --pop-shadow: 0 2px 4px rgb(0 0 0 / 30%), 0 18px 44px rgb(0 0 0 / 45%);
+  --dialog-shadow: 0 6px 16px rgb(0 0 0 / 35%), 0 36px 90px rgb(0 0 0 / 55%);
+  --focus: 0 0 0 2px var(--chrome), 0 0 0 4px var(--accent);
+
+  --doc-ink: #e6eeec;
+  --doc-link: #4fc3b8;
+  --doc-find: #f2c15c;
+  --doc-comment: #3a2f14;
+  --doc-comment-active: #57451a;
+  --doc-muted: #9db0ac;
+  --doc-border: #3a4a47;
+  --doc-th-bg: #243230;
+  --doc-code-bg: #22302e;
+  --doc-quote: #6e8480;
+  --watermark-ink: #e6eeec;
+}
+
+/* Document page always keeps its own ink unless the document sets a colour. */
+[data-page-theme='light'] {
+  --doc-ink: #14201f;
+  --doc-link: #0b6b63;
+  --page: #fdfffe;
+}
