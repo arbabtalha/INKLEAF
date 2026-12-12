@@ -47,8 +47,9 @@ import {
 } from '../lib/storage';
 import { downloadBlob, downloadText, readFileAsDataUrl, safeFilename } from '../lib/download';
 import { buildDocx } from '../io/exportDocx';
-import { toMarkdown, toPlainText, emptyDoc } from '../io/exportText';
-import { standaloneHtml } from '../editor/html';
+import { toMarkdown, toPlainText, selectionToMarkdown, emptyDoc } from '../io/exportText';
+import { parseMarkdown } from '../io/markdown';
+import { docToHtml, standaloneHtml } from '../editor/html';
 import { importFile } from '../io/import';
 import { printDocument as printMeasured } from '../io/print';
 import { applyMarks, hasToc, headingsOf, insertToc, isEmptyDocument, replaceToc, currentTopLevelInsertPos } from './docUtils';
@@ -93,6 +94,8 @@ function initialUi(prefs: Partial<Prefs>): UIState {
     viewMode: 'print',
     documentMode: 'editing',
     pasteBehavior: prefs.pasteBehavior ?? 'keep-source',
+    markdownTyping: prefs.markdownTyping ?? false,
+    autoFormatBold: prefs.autoFormatBold ?? false,
     zoom: prefs.zoom ?? 1,
     ruler: prefs.ruler ?? true,
     ribbonMode: prefs.ribbonMode ?? 'classic',
@@ -473,8 +476,8 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = ui.theme;
-    savePrefs({ theme: ui.theme, ribbonMode: ui.ribbonMode, ruler: ui.ruler, spellcheck: ui.spellcheck, pasteBehavior: ui.pasteBehavior, zoom: ui.zoom });
-  }, [ui.theme, ui.ribbonMode, ui.ruler, ui.spellcheck, ui.pasteBehavior, ui.zoom]);
+    savePrefs({ theme: ui.theme, ribbonMode: ui.ribbonMode, ruler: ui.ruler, spellcheck: ui.spellcheck, pasteBehavior: ui.pasteBehavior, markdownTyping: ui.markdownTyping, autoFormatBold: ui.autoFormatBold, zoom: ui.zoom });
+  }, [ui.theme, ui.ribbonMode, ui.ruler, ui.spellcheck, ui.pasteBehavior, ui.markdownTyping, ui.autoFormatBold, ui.zoom]);
 
   useEffect(() => {
     const onOnline = () => setUi((previous) => ({ ...previous, online: true }));
@@ -1128,6 +1131,29 @@ export default function App() {
     setUi((previous) => ({ ...previous, reading: false }));
   }, []);
 
+  const copySelectionAsMarkdown = useCallback(async (): Promise<boolean> => {
+    const target = viewRef.current;
+    if (!target) return false;
+    const { from, to, empty } = target.state.selection;
+    if (empty) {
+      notify('Select some text to copy as Markdown.', 'neutral');
+      return false;
+    }
+    const markdown = selectionToMarkdown(target.state.doc, from, to);
+    if (!markdown) {
+      notify('The selection has no Markdown text to copy.', 'neutral');
+      return false;
+    }
+    try {
+      await navigator.clipboard.writeText(markdown);
+      notify('Copied the selection as Markdown.', 'success');
+      return true;
+    } catch {
+      notify('The browser blocked clipboard access. Use the keyboard shortcut instead.', 'error');
+      return false;
+    }
+  }, [notify]);
+
   const copySelection = useCallback(async (): Promise<boolean> => {
     const target = viewRef.current;
     if (!target) return false;
@@ -1200,6 +1226,28 @@ export default function App() {
         notify('Pasted with source formatting.', 'success');
       }
       target.focus();
+      return true;
+    } catch {
+      notify('The browser blocked clipboard access. Use Ctrl+V instead.', 'error');
+      return false;
+    }
+  }, [notify, requireEditing]);
+
+  const pasteMarkdown = useCallback(async (): Promise<boolean> => {
+    if (!requireEditing()) return false;
+    const target = viewRef.current;
+    if (!target) return false;
+    try {
+      const source = await navigator.clipboard.readText();
+      if (!source.trim()) {
+        notify('The clipboard has no Markdown text.', 'neutral');
+        return false;
+      }
+      const imported = parseMarkdown(source);
+      target.pasteHTML(docToHtml(imported.doc));
+      target.focus();
+      const notice = imported.warnings.length ? ` ${imported.warnings.join(' ')}` : '';
+      notify(`Pasted Markdown.${notice}`, imported.warnings.length ? 'info' : 'success');
       return true;
     } catch {
       notify('The browser blocked clipboard access. Use Ctrl+V instead.', 'error');
@@ -1332,6 +1380,14 @@ export default function App() {
       const labels: Record<PasteBehavior, string> = { 'keep-source': 'Keep source formatting', merge: 'Merge with destination formatting', 'text-only': 'Text only' };
       notify(`Default paste behavior: ${labels[behavior]}.`, 'success');
     },
+    setMarkdownTyping: (enabled: boolean) => {
+      setUi((previous) => ({ ...previous, markdownTyping: enabled, autoFormatBold: enabled ? false : previous.autoFormatBold }));
+      notify(enabled ? 'Markdown typing shortcuts on. Single asterisk means italic.' : 'Markdown typing shortcuts off.', 'info');
+    },
+    setAutoFormatBold: (enabled: boolean) => {
+      setUi((previous) => ({ ...previous, autoFormatBold: enabled, markdownTyping: enabled ? false : previous.markdownTyping }));
+      notify(enabled ? 'Single-asterisk AutoFormat on. This turns Markdown typing shortcuts off.' : 'Single-asterisk AutoFormat off.', 'info');
+    },
     setTheme: (theme: ThemeMode) => setUi((previous) => ({ ...previous, theme })),
     setZoom: (zoom: number | 'fit') => {
       let next = typeof zoom === 'number' ? zoom : 1;
@@ -1373,8 +1429,10 @@ export default function App() {
     },
     updateMeta,
     copySelection,
+    copySelectionAsMarkdown,
     cutSelection,
     pasteClipboard,
+    pasteMarkdown,
     startFormatPainter: (marks) => {
       if (!requireEditing()) return;
       if (!marks || !marks.length) {
@@ -1638,6 +1696,8 @@ export default function App() {
                 },
                 canHistoryChange: () => uiRef.current.documentMode !== 'viewing' && uiRef.current.viewMode !== 'read',
                 getPasteBehavior: () => uiRef.current.pasteBehavior,
+                getMarkdownTyping: () => uiRef.current.markdownTyping,
+                getAutoFormatBold: () => uiRef.current.autoFormatBold,
               }}
               onReady={onReady}
               onMarginsChange={updateMargins}

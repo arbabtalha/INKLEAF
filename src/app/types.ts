@@ -56,6 +56,8 @@ export interface UIState {
   viewMode: ViewMode;
   documentMode: DocumentMode;
   pasteBehavior: PasteBehavior;
+  markdownTyping: boolean;
+  autoFormatBold: boolean;
   zoom: number;
   ruler: boolean;
   ribbonMode: RibbonMode;
@@ -96,6 +98,8 @@ export interface AppApi {
   setViewMode(mode: ViewMode): void;
   setDocumentMode(mode: DocumentMode): void;
   setPasteBehavior(behavior: PasteBehavior): void;
+  setMarkdownTyping(enabled: boolean): void;
+  setAutoFormatBold(enabled: boolean): void;
   setTheme(theme: ThemeMode): void;
   setZoom(zoom: number | 'fit'): void;
   setRibbonMode(mode: RibbonMode): void;
@@ -116,8 +120,10 @@ export interface AppApi {
   rename(name: string): void;
   updateMeta(patch: Partial<DocMeta>): void;
   copySelection(): Promise<boolean>;
+  copySelectionAsMarkdown(): Promise<boolean>;
   cutSelection(): Promise<boolean>;
   pasteClipboard(): Promise<boolean>;
+  pasteMarkdown(): Promise<boolean>;
   startFormatPainter(marks: readonly Mark[] | null): void;
   setCommentDraft(draft: string): void;
   beginComment(): void;

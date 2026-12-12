@@ -111,6 +111,18 @@ export const homeCommands: CommandDef[] = [
     { tab: TAB, group: 'Editing', icon: 'arrow-left-right', shortcut: 'Ctrl+H', tier: 'P0' },
     (ui) => ui.setPane('find'),
   ),
+  uiCommand(
+    'edit.markdownTyping',
+    'Markdown typing shortcuts',
+    { tab: TAB, group: 'Editing', icon: 'type', tier: 'P2', kind: 'toggle', isActive: (_state, ui) => ui.markdownTyping, hint: 'Turn on **bold**, *italic* and # heading shortcuts as you type' },
+    (ui) => ui.setMarkdownTyping(!ui.getUi().markdownTyping),
+  ),
+  uiCommand(
+    'edit.autoFormatBold',
+    'AutoFormat *text* as bold',
+    { tab: TAB, group: 'Editing', icon: 'asterisk', tier: 'P2', kind: 'toggle', isActive: (_state, ui) => ui.autoFormatBold, hint: 'Single asterisks make bold; this is mutually exclusive with Markdown typing shortcuts' },
+    (ui) => ui.setAutoFormatBold(!ui.getUi().autoFormatBold),
+  ),
   {
     id: 'edit.selectAll',
     label: 'Select all',
@@ -134,8 +146,20 @@ export const homeCommands: CommandDef[] = [
     'Paste',
     { tab: TAB, group: 'Clipboard', icon: 'clipboard', shortcut: 'Ctrl+V', tier: 'P0', hint: 'Paste from the clipboard, or press Ctrl+V' },
     (ui) => {
-    void ui.pasteClipboard();
-  },
+      void ui.pasteClipboard();
+    },
+  ),
+  uiCommand(
+    'edit.pasteMarkdown',
+    'Paste from Markdown',
+    { tab: TAB, group: 'Clipboard', icon: 'clipboard-check', tier: 'P1', hint: 'Convert Markdown text in the clipboard into formatted document content' },
+    (ui) => { void ui.pasteMarkdown(); },
+  ),
+  uiCommand(
+    'edit.copyMarkdown',
+    'Copy as Markdown',
+    { tab: TAB, group: 'Clipboard', icon: 'markdown', tier: 'P2', hint: 'Copy the selected content as Markdown' },
+    (ui) => { void ui.copySelectionAsMarkdown(); },
   ),
   {
     id: 'edit.formatPainter',

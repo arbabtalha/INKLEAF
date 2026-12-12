@@ -46,7 +46,7 @@ export const HOME_TAB: RibbonTab = {
     {
       id: 'clipboard',
       label: 'Clipboard',
-      rows: [[cmd('edit.paste', 'large'), cmd('edit.cut'), cmd('edit.copy')], [cmd('edit.formatPainter'), control('paste-behavior')]],
+      rows: [[cmd('edit.paste', 'large'), cmd('edit.cut'), cmd('edit.copy')], [cmd('edit.formatPainter'), control('paste-behavior'), cmd('edit.pasteMarkdown'), cmd('edit.copyMarkdown')]],
     },
     {
       id: 'font',
@@ -70,7 +70,7 @@ export const HOME_TAB: RibbonTab = {
     {
       id: 'editing',
       label: 'Editing',
-      rows: [[cmd('edit.find'), cmd('edit.replace')], [cmd('edit.selectAll'), cmd('edit.commandSearch')]],
+      rows: [[cmd('edit.find'), cmd('edit.replace')], [cmd('edit.selectAll'), cmd('edit.commandSearch')], [cmd('edit.markdownTyping'), cmd('edit.autoFormatBold')]],
     },
   ],
 };

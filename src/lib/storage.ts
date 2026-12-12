@@ -223,6 +223,8 @@ export interface Prefs {
   ruler: boolean;
   spellcheck: boolean;
   pasteBehavior: PasteBehavior;
+  markdownTyping: boolean;
+  autoFormatBold: boolean;
   zoom: number;
 }
 

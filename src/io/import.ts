@@ -3,6 +3,7 @@ import mammoth from 'mammoth/mammoth.browser';
 import { htmlToDoc } from '../editor/html';
 import { defaultMeta, type DocMeta } from '../editor/docMeta';
 import { schema } from '../editor/schema';
+import { parseMarkdown } from './markdown';
 
 export interface ImportResult {
   doc: PMNode;
@@ -35,109 +36,6 @@ function paragraphsFromText(text: string): PMNode {
   return schema.nodes.doc.create(null, nodes.length ? nodes : [schema.nodes.paragraph.create()]);
 }
 
-const escapeHtml = (value: string): string =>
-  value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-
-/** A deliberately small Markdown reader: headings, lists, quotes and inline emphasis. */
-function markdownToHtml(source: string): string {
-  const inline = (value: string): string =>
-    escapeHtml(value)
-      .replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, '<img alt="$1" src="$2">')
-      .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '<a href="$2">$1</a>')
-      .replace(/`([^`]+)`/g, '<code>$1</code>')
-      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-      .replace(/__([^_]+)__/g, '<strong>$1</strong>')
-      .replace(/\*([^*]+)\*/g, '<em>$1</em>')
-      .replace(/_([^_]+)_/g, '<em>$1</em>')
-      .replace(/~~([^~]+)~~/g, '<s>$1</s>');
-
-  const lines = source.replace(/\r\n?/g, '\n').split('\n');
-  const out: string[] = [];
-  let list: 'ul' | 'ol' | 'task' | null = null;
-  let inCode = false;
-  const code: string[] = [];
-
-  const closeList = () => {
-    if (list) {
-      out.push(list === 'ol' ? '</ol>' : '</ul>');
-      list = null;
-    }
-  };
-
-  for (const raw of lines) {
-    const line = raw.trimEnd();
-    if (line.startsWith('```')) {
-      if (inCode) {
-        out.push(`<pre>${escapeHtml(code.join('\n'))}</pre>`);
-        code.length = 0;
-        inCode = false;
-      } else {
-        closeList();
-        inCode = true;
-      }
-      continue;
-    }
-    if (inCode) {
-      code.push(raw);
-      continue;
-    }
-    if (!line.trim()) {
-      closeList();
-      continue;
-    }
-    const heading = /^(#{1,6})\s+(.*)$/.exec(line);
-    if (heading) {
-      closeList();
-      out.push(`<h${heading[1].length}>${inline(heading[2])}</h${heading[1].length}>`);
-      continue;
-    }
-    const task = /^[-*+]\s+\[([ xX])\]\s+(.*)$/.exec(line);
-    if (task) {
-      if (list !== 'task') {
-        closeList();
-        out.push('<ul data-checklist="true">');
-        list = 'task';
-      }
-      const checked = task[1].toLowerCase() === 'x';
-      out.push(`<li data-checklist-item="true" data-checked="${checked}"><div class="checklist-content"><p>${inline(task[2])}</p></div></li>`);
-      continue;
-    }
-    if (/^[-*+]\s+/.test(line)) {
-      if (list !== 'ul') {
-        closeList();
-        out.push('<ul>');
-        list = 'ul';
-      }
-      out.push(`<li>${inline(line.replace(/^[-*+]\s+/, ''))}</li>`);
-      continue;
-    }
-    if (/^\d+[.)]\s+/.test(line)) {
-      if (list !== 'ol') {
-        closeList();
-        out.push('<ol>');
-        list = 'ol';
-      }
-      out.push(`<li>${inline(line.replace(/^\d+[.)]\s+/, ''))}</li>`);
-      continue;
-    }
-    if (line.startsWith('>')) {
-      closeList();
-      out.push(`<blockquote><p>${inline(line.slice(1).trim())}</p></blockquote>`);
-      continue;
-    }
-    if (/^(-{3,}|\*{3,})$/.test(line.trim())) {
-      closeList();
-      out.push('<hr>');
-      continue;
-    }
-    closeList();
-    out.push(`<p>${inline(line)}</p>`);
-  }
-  closeList();
-  if (inCode && code.length) out.push(`<pre>${escapeHtml(code.join('\n'))}</pre>`);
-  return out.join('\n');
-}
-
 export async function importFile(file: File): Promise<ImportResult> {
   if (file.size > MAX_IMPORT_BYTES) {
     throw new Error('That file is larger than 60 MB. Open it in Word and split it first.');
@@ -166,7 +64,8 @@ export async function importFile(file: File): Promise<ImportResult> {
 
   if (extension === 'md' || extension === 'markdown') {
     const text = await file.text();
-    return { doc: htmlToDoc(markdownToHtml(text)), meta: defaultMeta(), name, warnings };
+    const imported = parseMarkdown(text);
+    return { doc: imported.doc, meta: defaultMeta(), name, warnings: [...warnings, ...imported.warnings] };
   }
 
   if (extension === 'txt') {

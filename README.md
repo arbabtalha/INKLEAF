@@ -16,6 +16,11 @@ No install, no account. Open the link, write, and export when you are done. Shar
 
 ## What it does
 
+### v1.2 additions
+- **Markdown in and out:** open `.md`/`.markdown` files, paste clipboard Markdown as formatted content, and copy a selection as Markdown. Import and paste share one GitHub-Flavoured Markdown parser; headings, emphasis, strikethrough, lists, checklists, blockquotes, fenced code and tables map into the document model.
+- **Markdown typing shortcuts are opt-in:** enable `Markdown typing shortcuts` in Home → Editing for `**bold**`, `*italic*` and `# headings`. The separate single-asterisk AutoFormat option is mutually exclusive, so a single `*` cannot mean both italic and bold. Both settings stay in this browser.
+- Markdown raw HTML and remote images are not silently executed or fetched; unsupported items are kept as visible text and announced when imported or pasted.
+
 ### Writing
 - A4, US Letter, Legal and A5 pages, portrait or landscape, with four margin presets, custom margins and a draggable ruler.
 - Measured pagination: page breaks, spacers and headers/footers are calculated from the real text flow, not faked with CSS columns.
@@ -102,7 +107,7 @@ tests/            shell, interaction, feature and I/O suites
 
 ## Privacy
 
-Documents live in this browser’s IndexedDB. There is no backend, no sign-in, no telemetry and no third-party script. Export a copy to keep a document outside the browser. Clearing site data removes what is stored here. Harf v1.1 features that require a provider, cloud identity or tagged-PDF pipeline are deliberately not enabled; see the [adoption notes](docs/harf-v1.1-inkleaf-adaptation.md).
+Documents live in this browser’s IndexedDB. There is no backend, no sign-in, no telemetry and no third-party script. Export a copy to keep a document outside the browser. Clearing site data removes what is stored here. Harf v1.1 features that require a provider, cloud identity or tagged-PDF pipeline are deliberately not enabled; see the [adoption notes](docs/harf-v1.1-inkleaf-adaptation.md). The v1.2 proposal's assistant memory, brand kits, policy checking, usage limits, voice-note transcription and shared workspaces are also not enabled: they need external AI/cloud services or on-device speech validation. The proposed pre-2013 layout-warning/PDF-copy flow is not claimed; INKLEAF cannot reproduce Word's original rendering faithfully enough to offer that promise.
 
 ---
 
