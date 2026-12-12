@@ -1,13 +1,121 @@
 import type { Node as PMNode } from 'prosemirror-model';
 import { htmlToDoc } from './html';
 import { defaultMeta, type DocMeta } from './docMeta';
+import { EXTRA_TEMPLATE_SEEDS } from './templateCatalog';
+
+export type TemplateAccent = 'plain' | 'letter' | 'report' | 'urdu';
 
 export interface TemplateDef {
   id: string;
   name: string;
   description: string;
-  accent: 'plain' | 'letter' | 'report' | 'urdu';
+  category: string;
+  keywords: string[];
+  accent: TemplateAccent;
   build: () => { doc: PMNode; meta: DocMeta; suggestedName: string };
+}
+
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>\"']/g, (character) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '\"': '&quot;',
+    "'": '&#39;',
+  })[character] ?? character);
+}
+
+const TEMPLATE_RECIPES: Record<string, { first: string; second: string; third: string; firstPrompt: string; secondPrompt: string; thirdPrompt: string }> = {
+  'Business & Work': {
+    first: 'Purpose and audience', second: 'Key details', third: 'Actions and ownership',
+    firstPrompt: 'Who needs this document, what do they need to know, and what outcome should follow?',
+    secondPrompt: 'Add the evidence, options, decisions, dates, and constraints that make this specific.',
+    thirdPrompt: 'List the next action, its owner, and the date it should be reviewed.',
+  },
+  'Education & Research': {
+    first: 'Learning or research goal', second: 'Evidence and activities', third: 'Review and next steps',
+    firstPrompt: 'State the question, learning outcome, or skill this work is designed to address.',
+    secondPrompt: 'Collect the sources, examples, activities, materials, and observations that support the goal.',
+    thirdPrompt: 'Explain how progress or findings will be checked and what should happen next.',
+  },
+  'Personal & Home': {
+    first: 'What matters', second: 'Details and options', third: 'A manageable next step',
+    firstPrompt: 'Write what you want to remember, organize, or make easier for yourself.',
+    secondPrompt: 'Gather the details, preferences, dates, and choices that will help you move forward.',
+    thirdPrompt: 'Choose one small action and note when you would like to return to this page.',
+  },
+  'Creative Writing': {
+    first: 'Core idea and voice', second: 'Shape and details', third: 'Draft and revision notes',
+    firstPrompt: 'Capture the central image, question, character, or promise that gives this piece energy.',
+    secondPrompt: 'Develop the sequence, setting, examples, or transitions that carry the reader through.',
+    thirdPrompt: 'Draft freely, then leave a note about what to strengthen in the next pass.',
+  },
+  'Marketing & Communication': {
+    first: 'Audience and purpose', second: 'Message and proof', third: 'Channel and action',
+    firstPrompt: 'Describe who this is for and what they should understand, feel, or do.',
+    secondPrompt: 'Choose one clear message and support it with a specific benefit or credible evidence.',
+    thirdPrompt: 'Adapt the message to its channel and make the next action unmistakable.',
+  },
+  'Project Planning': {
+    first: 'Outcome and scope', second: 'Milestones and dependencies', third: 'Risks and next actions',
+    firstPrompt: 'Define a measurable outcome and what is explicitly inside or outside the work.',
+    secondPrompt: 'Break delivery into checkpoints; name dependencies, owners, and target dates.',
+    thirdPrompt: 'Record uncertainties, mitigations, and the next decision the team must make.',
+  },
+  'Career & Job Search': {
+    first: 'Role and direction', second: 'Evidence of impact', third: 'Tailoring and follow-up',
+    firstPrompt: 'Name the opportunity or professional direction and the needs it is asking you to meet.',
+    secondPrompt: 'Use concrete examples, outcomes, skills, and context to show the value of your experience.',
+    thirdPrompt: 'Tailor this draft to its reader and record the next contact or revision date.',
+  },
+  'Finance & Administration': {
+    first: 'Purpose and period', second: 'Amounts and supporting details', third: 'Approval or payment',
+    firstPrompt: 'State the transaction, reporting period, or request and who is responsible for it.',
+    secondPrompt: 'Itemize dates, amounts, categories, assumptions, and supporting records.',
+    thirdPrompt: 'Set out the requested approval, payment method, deadline, and follow-up contact.',
+  },
+  'Events & Travel': {
+    first: 'Purpose and people', second: 'Schedule and logistics', third: 'Contingencies and checklist',
+    firstPrompt: 'Describe the experience or destination and who needs to be included.',
+    secondPrompt: 'Collect times, locations, bookings, contacts, access needs, and budget notes.',
+    thirdPrompt: 'Check the essentials, identify a backup plan, and assign any remaining tasks.',
+  },
+  'Wellbeing & Reflection': {
+    first: 'Current picture', second: 'Supportive practices', third: 'Reflection and adjustment',
+    firstPrompt: 'Notice what is happening for you without judgment; record only what feels useful.',
+    secondPrompt: 'Choose sustainable activities, supports, and boundaries that fit your circumstances.',
+    thirdPrompt: 'Review what helped and adjust gently; seek qualified support when you need it.',
+  },
+  'Urdu & Language': {
+    first: 'مقصد اور مخاطب', second: 'اہم تفصیل', third: 'اگلا قدم',
+    firstPrompt: 'یہاں تحریر کا مقصد اور پڑھنے والے کا تعارف لکھیں۔',
+    secondPrompt: 'ضروری معلومات، تاریخیں، اصطلاحات اور مثالیں شامل کریں۔',
+    thirdPrompt: 'اگلی کارروائی اور اس کی ذمہ داری واضح کریں۔',
+  },
+};
+
+function buildSeedTemplate(seed: (typeof EXTRA_TEMPLATE_SEEDS)[number]) {
+  const recipe = TEMPLATE_RECIPES[seed.category];
+  const html = `<p class=\"doc-p doc-p--caption\">${escapeHtml(seed.category)} · editable starter</p>
+<h1>${escapeHtml(seed.name)}</h1>
+<p>${escapeHtml(seed.description)}</p>
+<p>${escapeHtml(seed.opening)}</p>
+<h2>${escapeHtml(recipe.first)}</h2><p>${escapeHtml(recipe.firstPrompt)}</p>
+<h2>${escapeHtml(recipe.second)}</h2><ul><li>${escapeHtml(recipe.secondPrompt)}</li><li>[Add a relevant example, source, date, or supporting detail.]</li></ul>
+<h2>${escapeHtml(recipe.third)}</h2><p>${escapeHtml(recipe.thirdPrompt)}</p>`;
+  return {
+    id: seed.id,
+    name: seed.name,
+    description: seed.description,
+    category: seed.category,
+    keywords: seed.keywords,
+    accent: seed.accent,
+    build: () => ({
+      doc: htmlToDoc(html),
+      meta: defaultMeta({ footer: `INKLEAF · ${seed.category}`, pageNumbers: true, language: seed.accent === 'urdu' ? 'ur' : 'en' }),
+      suggestedName: seed.name,
+    }),
+  };
 }
 
 const WELCOME_HTML = `
@@ -111,6 +219,8 @@ export const TEMPLATES: TemplateDef[] = [
     id: 'blank',
     name: 'Blank document',
     description: 'A plain page with the default Calibri-metric body style.',
+    category: 'Basics',
+    keywords: ['blank', 'empty', 'new page', 'start writing', 'general'],
     accent: 'plain',
     build: () => ({
       doc: htmlToDoc('<p></p>'),
@@ -122,6 +232,8 @@ export const TEMPLATES: TemplateDef[] = [
     id: 'welcome',
     name: 'Welcome sample',
     description: 'A labelled sample that tours the commands which are built.',
+    category: 'Basics',
+    keywords: ['welcome', 'sample', 'features', 'guide', 'example'],
     accent: 'plain',
     build: () => ({
       doc: htmlToDoc(WELCOME_HTML),
@@ -133,6 +245,8 @@ export const TEMPLATES: TemplateDef[] = [
     id: 'letter',
     name: 'Business letter',
     description: 'Sender, date, salutation and sign-off on one page.',
+    category: 'Business & Work',
+    keywords: ['business', 'letter', 'client', 'formal', 'correspondence'],
     accent: 'letter',
     build: () => ({
       doc: htmlToDoc(LETTER_HTML),
@@ -144,6 +258,8 @@ export const TEMPLATES: TemplateDef[] = [
     id: 'report',
     name: 'Quarterly report',
     description: 'Summary, data table, risks and next steps under numbered headings.',
+    category: 'Business & Work',
+    keywords: ['quarterly', 'report', 'business', 'board', 'performance', 'risks'],
     accent: 'report',
     build: () => ({
       doc: htmlToDoc(REPORT_HTML),
@@ -155,6 +271,8 @@ export const TEMPLATES: TemplateDef[] = [
     id: 'notes',
     name: 'Meeting notes',
     description: 'Decisions, owners and due dates for a short working meeting.',
+    category: 'Business & Work',
+    keywords: ['meeting', 'notes', 'minutes', 'decisions', 'actions', 'team'],
     accent: 'report',
     build: () => ({
       doc: htmlToDoc(NOTES_HTML),
@@ -166,6 +284,8 @@ export const TEMPLATES: TemplateDef[] = [
     id: 'urdu',
     name: 'Urdu letter',
     description: 'Right-to-left Nastaliq on an A4 page, with a matching sign-off.',
+    category: 'Urdu & Language',
+    keywords: ['urdu', 'اردو', 'letter', 'خط', 'rtl', 'nastaliq'],
     accent: 'urdu',
     build: () => ({
       doc: htmlToDoc(URDU_HTML),
@@ -182,6 +302,7 @@ export const TEMPLATES: TemplateDef[] = [
       suggestedName: 'اردو خط',
     }),
   },
+  ...EXTRA_TEMPLATE_SEEDS.map(buildSeedTemplate),
 ];
 
 export function templateById(id: string): TemplateDef | undefined {

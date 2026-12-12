@@ -7,7 +7,7 @@ export const fileCommands: CommandDef[] = [
   uiCommand('file.new', 'New document', { tab: TAB, group: 'File', icon: 'file-earmark-plus', shortcut: 'Ctrl+N', tier: 'P0' }, (ui) =>
     ui.newDocument(),
   ),
-  uiCommand('file.templates', 'New from template', { tab: TAB, group: 'File', icon: 'files', tier: 'P1' }, (ui) =>
+  uiCommand('file.templates', 'New from template', { tab: TAB, group: 'File', icon: 'files', tier: 'P1', hint: 'Browse 100 templates by topic, keyword, category, or first letter' }, (ui) =>
     ui.openDialog('templates'),
   ),
   uiCommand('file.open', 'Open', { tab: TAB, group: 'File', icon: 'folder2-open', shortcut: 'Ctrl+O', tier: 'P0' }, (ui) => ui.openPicker()),

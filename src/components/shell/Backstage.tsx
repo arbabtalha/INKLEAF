@@ -51,7 +51,7 @@ export function Backstage({ open, onClose }: { open: boolean; onClose: () => voi
       title: 'New',
       cards: [
         { id: 'blank', icon: 'file-earmark-plus', title: 'Blank document', description: 'A clean page with the default text style.', action: () => run('file.new') },
-        { id: 'template', icon: 'files', title: 'From a template', description: 'Letter, report, meeting notes or an Urdu letter.', action: () => run('file.templates') },
+        { id: 'template', icon: 'files', title: 'From a template', description: 'Browse 100 starters by topic, keyword, category, or first letter.', action: () => run('file.templates') },
       ],
     },
     {
