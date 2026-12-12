@@ -30,7 +30,9 @@ const SAVE_ICON: Record<string, string> = {
 export function TitleBar() {
   const { ui, api, run } = useApp();
   const [exportOpen, setExportOpen] = useState(false);
+  const [modeOpen, setModeOpen] = useState(false);
   const exportAnchor = useRef<HTMLButtonElement>(null);
+  const modeAnchor = useRef<HTMLButtonElement>(null);
   const unresolved = ui.meta.comments.filter((comment) => !comment.resolved).length;
 
   const exportItems: MenuEntry[] = [
@@ -43,6 +45,18 @@ export function TitleBar() {
     { id: 'sep', separator: true },
     { id: 'copy', label: 'Save a copy (.docx)', icon: 'floppy2', onSelect: () => run('file.saveCopy') },
     { id: 'print', label: 'Print…', icon: 'printer', shortcut: 'Ctrl+P', onSelect: () => run('file.print') },
+  ];
+
+  const modeLabels = {
+    editing: 'Editing',
+    reviewing: 'Reviewing',
+    viewing: 'Viewing',
+  } as const;
+  const modeIcons = { editing: 'pencil', reviewing: 'chat-dots', viewing: 'eye' } as const;
+  const modeItems: MenuEntry[] = [
+    { id: 'editing', label: 'Editing', icon: 'pencil', checked: ui.documentMode === 'editing', onSelect: () => api.setDocumentMode('editing') },
+    { id: 'reviewing', label: 'Reviewing · comments only', icon: 'chat-dots', checked: ui.documentMode === 'reviewing', onSelect: () => api.setDocumentMode('reviewing') },
+    { id: 'viewing', label: 'Viewing · read-only', icon: 'eye', checked: ui.documentMode === 'viewing', onSelect: () => api.setDocumentMode('viewing') },
   ];
 
   return (
@@ -66,6 +80,7 @@ export function TitleBar() {
           }
         }}
         aria-label="Document name"
+        disabled={ui.documentMode !== 'editing' || ui.viewMode === 'read'}
         spellCheck={false}
         size={Math.min(38, Math.max(14, ui.docName.length + 2))}
       />
@@ -73,6 +88,21 @@ export function TitleBar() {
         <Icon name={SAVE_ICON[ui.saveState] ?? 'info-circle'} size={13} />
         {saveLabel(ui.saveState, ui.savedAt)}
       </span>
+      <button
+        ref={modeAnchor}
+        type="button"
+        className={`document-mode-switch document-mode-switch--${ui.documentMode}`}
+        onClick={() => setModeOpen((value) => !value)}
+        aria-label={`Document mode: ${modeLabels[ui.documentMode]}`}
+        aria-haspopup="menu"
+        aria-expanded={modeOpen}
+        title={ui.documentMode === 'reviewing' ? 'Text is read-only in Reviewing mode; comments remain available.' : ui.documentMode === 'viewing' ? 'Read-only mode.' : 'You can edit the document.'}
+      >
+        <Icon name={modeIcons[ui.documentMode]} size={12} />
+        {modeLabels[ui.documentMode]}
+        <Icon name="chevron-down" size={8} />
+      </button>
+      <Menu open={modeOpen} onClose={() => setModeOpen(false)} anchor={modeAnchor} items={modeItems} width={230} label="Document mode" />
 
       <div className="titlebar__spacer" />
 

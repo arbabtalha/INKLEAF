@@ -1,6 +1,6 @@
 import { openDB, type IDBPDatabase } from 'idb';
 import type { DocMeta } from '../editor/docMeta';
-import type { StoredDocSummary, VersionSummary } from '../app/types';
+import type { PasteBehavior, StoredDocSummary, VersionSummary } from '../app/types';
 import type { Node as PMNode } from 'prosemirror-model';
 
 /**
@@ -222,6 +222,7 @@ export interface Prefs {
   ribbonMode: 'classic' | 'simple';
   ruler: boolean;
   spellcheck: boolean;
+  pasteBehavior: PasteBehavior;
   zoom: number;
 }
 

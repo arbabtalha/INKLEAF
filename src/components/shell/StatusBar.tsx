@@ -79,6 +79,11 @@ export function StatusBar() {
           <Icon name="chevron-down" size={8} />
         </button>
         <Menu open={langOpen} onClose={() => setLangOpen(false)} anchor={langAnchor} items={languageItems} width={190} label="Document language" />
+        <span className="status-sep" />
+        <span className={`status-item status-item--document-mode status-item--${ui.documentMode}`} title={ui.documentMode === 'reviewing' ? 'Reviewing mode: text is read-only; comments can still be added.' : ui.documentMode === 'viewing' ? 'This document is read-only.' : 'This document is editable.'}>
+          <Icon name={ui.documentMode === 'editing' ? 'pencil' : ui.documentMode === 'reviewing' ? 'chat-dots' : 'eye'} size={12} />
+          {ui.documentMode === 'editing' ? 'Editing' : ui.documentMode === 'reviewing' ? 'Reviewing' : 'Viewing'}
+        </span>
       </div>
 
       <div className="statusbar__right">

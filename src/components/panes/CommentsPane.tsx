@@ -40,8 +40,20 @@ export function CommentsPane() {
   }, [view, revision]);
 
   const threads = ui.meta.comments;
-  const unresolved = threads.filter((thread) => !thread.resolved);
-  const resolved = threads.filter((thread) => thread.resolved);
+  const readOnly = ui.documentMode === 'viewing' || ui.viewMode === 'read';
+  const [statusFilter, setStatusFilter] = useState<'all' | 'open' | 'resolved'>('all');
+  const [authorFilter, setAuthorFilter] = useState('');
+  const [mentionsOnly, setMentionsOnly] = useState(false);
+  const authors = [...new Set(threads.map((thread) => thread.author))].sort((a, b) => a.localeCompare(b));
+  const visibleThreads = threads.filter((thread) => {
+    if (statusFilter === 'open' && thread.resolved) return false;
+    if (statusFilter === 'resolved' && !thread.resolved) return false;
+    if (authorFilter && thread.author !== authorFilter) return false;
+    if (mentionsOnly && !/@[\p{L}\p{N}_.-]+/u.test([thread.body, ...thread.replies.map((reply) => reply.body)].join(' '))) return false;
+    return true;
+  });
+  const unresolved = visibleThreads.filter((thread) => !thread.resolved);
+  const resolved = visibleThreads.filter((thread) => thread.resolved);
 
   const submitReply = (thread: CommentThread) => {
     const body = replyText.trim();
@@ -70,8 +82,9 @@ export function CommentsPane() {
               type="button"
               className="icon-btn icon-btn--sm"
               onClick={() => api.resolveComment(thread.id, !thread.resolved)}
-              title={thread.resolved ? 'Reopen comment' : 'Mark comment as resolved'}
+              title={readOnly ? 'Read-only mode' : thread.resolved ? 'Reopen comment' : 'Mark comment as resolved'}
               aria-label={thread.resolved ? 'Reopen comment' : 'Resolve comment'}
+              disabled={readOnly}
             >
               <Icon name={thread.resolved ? 'arrow-counterclockwise' : 'check2'} size={13} />
             </button>
@@ -79,8 +92,9 @@ export function CommentsPane() {
               type="button"
               className="icon-btn icon-btn--sm"
               onClick={() => api.deleteComment(thread.id)}
-              title="Delete comment"
+              title={readOnly ? 'Read-only mode' : 'Delete comment'}
               aria-label="Delete comment"
+              disabled={readOnly}
             >
               <Icon name="trash" size={13} />
             </button>
@@ -118,8 +132,9 @@ export function CommentsPane() {
                   }
                 }}
                 aria-label="Reply to comment"
+                disabled={readOnly}
               />
-              <button type="button" className="btn btn--sm btn--primary" onClick={() => submitReply(thread)}>
+              <button type="button" className="btn btn--sm btn--primary" onClick={() => submitReply(thread)} disabled={readOnly}>
                 Reply
               </button>
             </div>
@@ -132,6 +147,7 @@ export function CommentsPane() {
                   setReplyTo(thread.id);
                   setReplyText('');
                 }}
+                disabled={readOnly}
               >
                 <Icon name="arrow-return-right" size={12} /> Reply
               </button>
@@ -144,10 +160,39 @@ export function CommentsPane() {
 
   return (
     <div>
+      {threads.length > 0 ? (
+        <div className="comments-filters" aria-label="Filter comments">
+          <div className="comments-filters__title"><Icon name="funnel" size={12} /> Filters</div>
+          <label className="comments-filters__field">
+            <span>Status</span>
+            <select aria-label="Filter comments by resolved state" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as typeof statusFilter)}>
+              <option value="all">All comments</option>
+              <option value="open">Open</option>
+              <option value="resolved">Resolved</option>
+            </select>
+          </label>
+          <label className="comments-filters__field">
+            <span>Author</span>
+            <select aria-label="Filter comments by author" value={authorFilter} onChange={(event) => setAuthorFilter(event.target.value)}>
+              <option value="">All authors</option>
+              {authors.map((author) => <option key={author} value={author}>{author}</option>)}
+            </select>
+          </label>
+          <label className="comments-filters__mention">
+            <input type="checkbox" checked={mentionsOnly} onChange={(event) => setMentionsOnly(event.target.checked)} aria-label="Show comments with mentions" />
+            Contains an @mention
+          </label>
+        </div>
+      ) : null}
       {threads.length === 0 ? (
         <div className="pane-empty">
           <strong>No comments yet</strong>
           Select text and choose New comment to start a thread.
+        </div>
+      ) : visibleThreads.length === 0 ? (
+        <div className="pane-empty">
+          <strong>No matching comments</strong>
+          Try changing the author, status or mention filters.
         </div>
       ) : (
         <>

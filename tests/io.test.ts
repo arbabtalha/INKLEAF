@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { htmlToDoc } from '../src/editor/html';
+import { docToHtml, htmlToDoc } from '../src/editor/html';
+import { EditorState, TextSelection, type Transaction } from 'prosemirror-state';
+import { isChecklistActive, toggleChecklist } from '../src/editor/transform';
+import { normalizeClipboardUrl, stripSourceFormatting } from '../src/editor/paste';
+import { collectAccessibilityIssues } from '../src/components/panes/AccessibilityPane';
+import { sameDocumentOutsideComments } from '../src/editor/transactionAccess';
+import { schema } from '../src/editor/schema';
 import { defaultMeta } from '../src/editor/docMeta';
 import { buildDocx } from '../src/io/exportDocx';
 import { toMarkdown, toPlainText } from '../src/io/exportText';
@@ -102,5 +108,69 @@ describe('document IO', () => {
     await saveVersion({ id: 'ver-test', docId: id, name: 'Snapshot', createdAt: Date.now(), words: 2, doc: docJson(htmlToDoc('<p>Old</p>')), meta: defaultMeta() });
     const versions = await listVersions(id);
     expect(versions.length).toBe(1);
+  });
+
+  it('round-trips checklist state through Markdown, HTML and text export', async () => {
+    const imported = await importFile(new File(['- [x] Ship the draft\n- [ ] Review the copy'], 'tasks.md', { type: 'text/markdown' }));
+    const list = imported.doc.firstChild;
+    expect(list?.type.name).toBe('bullet_list');
+    expect(list?.attrs.checklist).toBe(true);
+    expect(list?.firstChild?.attrs.checked).toBe(true);
+    expect(list?.lastChild?.attrs.checked).toBe(false);
+    expect(toMarkdown(imported.doc, defaultMeta())).toContain('- [x] Ship the draft');
+    expect(toMarkdown(imported.doc, defaultMeta())).toContain('- [ ] Review the copy');
+    expect(toPlainText(imported.doc, defaultMeta())).toContain('☑ Ship the draft');
+    expect(docToHtml(imported.doc)).toContain('type="checkbox"');
+  });
+
+  it('wraps selected paragraphs in a checklist and toggles the list back', () => {
+    const doc = htmlToDoc('<p>Write the outline</p><p>Review the result</p>');
+    const state = EditorState.create({ doc, selection: TextSelection.create(doc, 1, doc.content.size - 1) });
+    const wrapped: { transaction?: Transaction } = {};
+    expect(toggleChecklist()(state, (tr) => { wrapped.transaction = tr; })).toBe(true);
+    expect(wrapped.transaction).toBeTruthy();
+    const checklistDoc = wrapped.transaction!.doc;
+    const list = checklistDoc.firstChild;
+    expect(list?.type.name).toBe('bullet_list');
+    expect(list?.attrs.checklist).toBe(true);
+    expect(list?.childCount).toBe(2);
+    expect(list?.firstChild?.attrs.checked).toBe(false);
+    const checklistState = EditorState.create({ doc: checklistDoc, selection: TextSelection.atStart(checklistDoc) });
+    expect(isChecklistActive(checklistState)).toBe(true);
+
+    const unwrapped: { transaction?: Transaction } = {};
+    expect(toggleChecklist()(checklistState, (tr) => { unwrapped.transaction = tr; })).toBe(true);
+    expect(unwrapped.transaction?.doc.firstChild?.attrs.checklist).toBe(false);
+    expect(unwrapped.transaction?.doc.firstChild?.firstChild?.attrs.checked).toBe(null);
+  });
+
+  it('links only safe pasted URLs and strips source styling without loading external images', () => {
+    expect(normalizeClipboardUrl('example.com/brief')).toBe('https://example.com/brief');
+    expect(normalizeClipboardUrl('javascript:alert(1)')).toBe(null);
+    expect(normalizeClipboardUrl('mailto:editor@example.com')).toBe('mailto:editor@example.com');
+    const merged = stripSourceFormatting('<p style="color:red"><strong>Keep emphasis</strong><img src="https://example.com/remote.png"></p>');
+    expect(merged).not.toContain('style=');
+    expect(merged).not.toContain('<img');
+    expect(merged).toContain('<strong>Keep emphasis</strong>');
+  });
+
+  it('flags missing image alt text and skipped heading levels without external requests', () => {
+    const doc = htmlToDoc('<h1>Plan</h1><h3>Execution</h3><p><img src="https://example.com/diagram.png"></p><p><img src="local.png" alt="Project timeline"></p>');
+    const issues = collectAccessibilityIssues(doc);
+    expect(issues.map((issue) => issue.title)).toEqual(['Heading level skips a step', 'Image is missing alternative text']);
+    expect(issues).toHaveLength(2);
+  });
+
+  it('recognizes comment-only transactions while rejecting body changes', () => {
+    const original = htmlToDoc('<p>Protected words</p>');
+    const state = EditorState.create({ doc: original });
+    const commentMark = schema.marks.comment.create({ id: 'c-1' });
+    const withComment = state.tr
+      .addMark(1, 8, commentMark)
+      .insert(original.content.size, schema.nodes.comment_state.create({ threads: [{ id: 'c-1', body: 'Review this' }] }))
+      .doc;
+    const bodyEdited = state.tr.insertText('Edited ', 1).doc;
+    expect(sameDocumentOutsideComments(original, withComment)).toBe(true);
+    expect(sameDocumentOutsideComments(original, bodyEdited)).toBe(false);
   });
 });

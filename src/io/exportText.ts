@@ -52,7 +52,9 @@ export function toMarkdown(doc: PMNode, meta: DocMeta): string {
         const isOrdered = node.type.name === 'ordered_list';
         let counter = Number(node.attrs.order) || 1;
         node.forEach((item) => {
-          const prefix = `${'  '.repeat(listDepth)}${isOrdered ? `${counter}.` : '-'} `;
+          const prefix = typeof item.attrs.checked === 'boolean'
+            ? `${'  '.repeat(listDepth)}- [${item.attrs.checked ? 'x' : ' '}] `
+            : `${'  '.repeat(listDepth)}${isOrdered ? `${counter}.` : '-'} `;
           const parts: string[] = [];
           item.forEach((child, _offset, childIndex) => {
             if (child.type.name === 'paragraph' || child.type.name === 'heading') {
@@ -149,7 +151,9 @@ export function toPlainText(doc: PMNode, meta: DocMeta): string {
     if (node.type.name === 'bullet_list' || node.type.name === 'ordered_list') {
       let counter = Number(node.attrs.order) || 1;
       node.forEach((item) => {
-        const prefix = node.type.name === 'ordered_list' ? `${counter}. ` : '• ';
+        const prefix = typeof item.attrs.checked === 'boolean'
+          ? `${item.attrs.checked ? '☑' : '☐'} `
+          : node.type.name === 'ordered_list' ? `${counter}. ` : '• ';
         lines.push(prefix + item.textBetween(0, item.content.size, ' ', ' '));
         counter += 1;
       });

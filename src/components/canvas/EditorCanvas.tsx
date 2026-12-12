@@ -81,12 +81,12 @@ export function EditorCanvas({
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
-    view.setProps({ editable: () => uiState.viewMode !== 'read' });
+    view.setProps({ editable: () => uiState.documentMode === 'editing' && uiState.viewMode !== 'read' });
     view.dom.setAttribute('spellcheck', uiState.spellcheck ? 'true' : 'false');
     view.dom.setAttribute('lang', meta.language);
     view.dom.setAttribute('dir', meta.language === 'ur' || meta.language === 'ar' ? 'rtl' : 'ltr');
     refreshPagination(view);
-  }, [uiState.viewMode, uiState.spellcheck, meta.language, geometry.width, geometry.height, geometry.marginTop, geometry.marginBottom, geometry.marginLeft, geometry.marginRight, zoom]);
+  }, [uiState.viewMode, uiState.documentMode, uiState.spellcheck, meta.language, geometry.width, geometry.height, geometry.marginTop, geometry.marginBottom, geometry.marginLeft, geometry.marginRight, zoom]);
 
   const pages = Math.max(1, pageCount);
 

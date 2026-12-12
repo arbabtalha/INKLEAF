@@ -455,17 +455,106 @@ const orderedList: NodeSpec = {
 };
 
 const bulletList: NodeSpec = {
-  attrs: { tight: { default: false } },
-  parseDOM: [{ tag: 'ul', getAttrs: (dom: HTMLElement) => ({ tight: dom.hasAttribute('data-tight') ? dom.getAttribute('data-tight') === 'true' : false }) }],
-  toDOM: (node) => ['ul', { class: node.attrs.tight ? 'doc-list doc-list--tight' : 'doc-list' }, 0],
+  attrs: { tight: { default: false }, checklist: { default: false } },
+  parseDOM: [
+    {
+      tag: 'ul',
+      getAttrs: (dom: HTMLElement) => ({
+        tight: dom.hasAttribute('data-tight') ? dom.getAttribute('data-tight') === 'true' : false,
+        checklist: dom.hasAttribute('data-checklist') ? dom.getAttribute('data-checklist') === 'true' : false,
+      }),
+    },
+  ],
+  toDOM: (node) => [
+    'ul',
+    {
+      class: `doc-list${node.attrs.tight ? ' doc-list--tight' : ''}${node.attrs.checklist ? ' doc-list--checklist' : ''}`,
+      'data-checklist': node.attrs.checklist ? 'true' : null,
+    },
+    0,
+  ],
   content: 'list_item+',
   group: 'block',
 };
 
+const commentState: NodeSpec = {
+  group: 'block',
+  atom: true,
+  selectable: false,
+  attrs: { threads: { default: [] } },
+  parseDOM: [
+    {
+      tag: 'div[data-inkleaf-comment-state]',
+      getAttrs: (dom: HTMLElement) => {
+        const raw = dom.getAttribute('data-inkleaf-comment-state') ?? '';
+        if (raw.length > 100_000) return { threads: [] };
+        try {
+          const parsed = JSON.parse(raw) as unknown;
+          return { threads: Array.isArray(parsed) ? parsed : [] };
+        } catch {
+          return { threads: [] };
+        }
+      },
+    },
+  ],
+  toDOM: (node) => [
+    'div',
+    {
+      class: 'doc-comment-state',
+      'data-inkleaf-comment-state': JSON.stringify(node.attrs.threads ?? []),
+      'aria-hidden': 'true',
+      style: 'display:none',
+    },
+  ],
+};
+
 const listItem: NodeSpec = {
-  attrs: { value: { default: null } },
-  parseDOM: [{ tag: 'li' }],
-  toDOM: (node) => (node.attrs.value ? ['li', { 'data-value': String(node.attrs.value) }, 0] : ['li', 0]),
+  attrs: { value: { default: null }, checked: { default: null } },
+  parseDOM: [
+    {
+      tag: 'li[data-checklist-item]',
+      contentElement: '.checklist-content',
+      getAttrs: (dom: HTMLElement) => ({
+        value: dom.hasAttribute('data-value') ? Number(dom.getAttribute('data-value')) || null : null,
+        checked: dom.getAttribute('data-checked') === 'true',
+      }),
+    },
+    {
+      tag: 'li',
+      getAttrs: (dom: HTMLElement) => ({
+        value: dom.hasAttribute('data-value') ? Number(dom.getAttribute('data-value')) || null : null,
+      }),
+    },
+  ],
+  toDOM: (node) => {
+    if (typeof node.attrs.checked === 'boolean') {
+      const checked = node.attrs.checked as boolean;
+      return [
+        'li',
+        {
+          class: checked ? 'doc-checklist-item is-checked' : 'doc-checklist-item',
+          'data-checklist-item': 'true',
+          'data-checked': String(checked),
+        },
+        [
+          'button',
+          {
+            type: 'button',
+            class: 'checklist-toggle',
+            contenteditable: 'false',
+            'data-checklist-toggle': 'true',
+            role: 'checkbox',
+            'aria-checked': String(checked),
+            'aria-label': checked ? 'Mark item incomplete' : 'Mark item complete',
+            tabindex: '0',
+          },
+          checked ? '✓' : '',
+        ],
+        ['div', { class: 'checklist-content' }, 0],
+      ];
+    }
+    return node.attrs.value ? ['li', { 'data-value': String(node.attrs.value) }, 0] : ['li', 0];
+  },
   defining: true,
   content: 'paragraph block*',
 };
@@ -484,6 +573,7 @@ export const schema = new Schema({
     bullet_list: bulletList,
     ordered_list: orderedList,
     list_item: listItem,
+    comment_state: commentState,
     endnote_ref: endnoteRef,
     hard_break: hardBreak,
     table: tableNodesSpec.table,

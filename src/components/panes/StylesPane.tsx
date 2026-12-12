@@ -4,7 +4,8 @@ import { styleAtSelection, STYLE_OPTIONS } from '../ribbon/RibbonControls';
 import { Icon } from '../ui/Icon';
 
 export function StylesPane() {
-  const { view } = useApp();
+  const { ui, view } = useApp();
+  const writable = ui.documentMode === 'editing' && ui.viewMode !== 'read';
   const current = styleAtSelection(view);
   return (
     <div>
@@ -19,6 +20,7 @@ export function StylesPane() {
               if (view) applyTransaction(view, applyStyle(option.id));
             }}
             title={`Apply ${option.label}`}
+            disabled={!writable}
           >
             <span className="style-row__name">{option.label}</span>
             <span className={`style-row__sample style-row__sample--${option.id}`}>Aa</span>
@@ -34,6 +36,7 @@ export function StylesPane() {
             if (view) applyTransaction(view, clearFormatting());
           }}
           title="Remove character formatting"
+          disabled={!writable}
         >
           <Icon name="eraser" size={12} /> Clear formatting
         </button>

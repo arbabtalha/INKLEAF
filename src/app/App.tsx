@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Node as PMNode } from 'prosemirror-model';
+import { Fragment, Node as PMNode } from 'prosemirror-model';
 import { TextSelection } from 'prosemirror-state';
+import { closeHistory } from 'prosemirror-history';
 import type { EditorView } from 'prosemirror-view';
 import { deleteTable } from 'prosemirror-tables';
-import type { DialogId, ExportFormat, PaneId, RibbonMode, ThemeMode, Tone, UIState, ViewMode } from './types';
+import type { DialogId, DocumentMode, ExportFormat, PaneId, PasteBehavior, RibbonMode, ThemeMode, Tone, UIState, ViewMode } from './types';
 import type { AppApi } from './types';
 import { AppProvider, type AppContextValue } from '../components/AppContext';
 import { TitleBar } from '../components/shell/TitleBar';
@@ -17,12 +18,13 @@ import { Backstage } from '../components/shell/Backstage';
 import { Dialogs } from '../components/dialogs/Dialogs';
 import { ToastStack, type ToastItem } from '../components/ui/Toasts';
 import { getCommand } from '../commands';
+import { commandAllowedInMode } from '../commands/access';
 import type { TabId } from './types';
-import { defaultMeta, nextCommentId, type DocLanguage, type DocMeta } from '../editor/docMeta';
+import { defaultMeta, nextCommentId, type CommentThread, type DocLanguage, type DocMeta } from '../editor/docMeta';
 import { geometryFor } from '../editor/geometry';
 import { schema } from '../editor/schema';
 import { templateById, welcomeDocument } from '../editor/templates';
-import { countWords, applyTransaction, isInTable, setLink, toggleCommentMark, insertTable as insertTableCommand } from '../editor/transform';
+import { countWords, applyTransaction, isInTable, setLink, insertTable as insertTableCommand } from '../editor/transform';
 import { getPagination, refreshPagination } from '../editor/plugins/pagination';
 import { setActiveComment } from '../editor/plugins/activeComment';
 import { clearFind } from '../editor/plugins/find';
@@ -43,13 +45,15 @@ import {
   type Prefs,
   type StoredDoc,
 } from '../lib/storage';
-import { downloadBlob, downloadText, safeFilename } from '../lib/download';
+import { downloadBlob, downloadText, readFileAsDataUrl, safeFilename } from '../lib/download';
 import { buildDocx } from '../io/exportDocx';
 import { toMarkdown, toPlainText, emptyDoc } from '../io/exportText';
 import { standaloneHtml } from '../editor/html';
 import { importFile } from '../io/import';
 import { printDocument as printMeasured } from '../io/print';
 import { applyMarks, hasToc, headingsOf, insertToc, isEmptyDocument, replaceToc, currentTopLevelInsertPos } from './docUtils';
+import { normalizeClipboardUrl, stripSourceFormatting } from '../editor/paste';
+import { sameDocumentOutsideComments } from '../editor/transactionAccess';
 import { Icon } from '../components/ui/Icon';
 import mark from '../assets/brand/mark.svg?raw';
 
@@ -58,6 +62,13 @@ interface BootDoc {
   name: string;
   doc: PMNode;
   meta: DocMeta;
+}
+
+function dateBasedDocumentName(date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `Document ${year}-${month}-${day}`;
 }
 
 const nextFrames = (count = 1) =>
@@ -80,6 +91,8 @@ function initialUi(prefs: Partial<Prefs>): UIState {
     meta: defaultMeta({ footer: 'INKLEAF' }),
     theme: prefs.theme ?? (prefersDark() ? 'dark' : 'light'),
     viewMode: 'print',
+    documentMode: 'editing',
+    pasteBehavior: prefs.pasteBehavior ?? 'keep-source',
     zoom: prefs.zoom ?? 1,
     ruler: prefs.ruler ?? true,
     ribbonMode: prefs.ribbonMode ?? 'classic',
@@ -111,6 +124,86 @@ function initialUi(prefs: Partial<Prefs>): UIState {
 const errorMessage = (error: unknown, fallback: string): string =>
   error instanceof Error && error.message ? error.message : fallback;
 
+function commentThreadsInDoc(doc: PMNode): CommentThread[] | null {
+  let threads: CommentThread[] | null = null;
+  doc.forEach((node) => {
+    if (node.type.name === 'comment_state' && Array.isArray(node.attrs.threads)) {
+      threads = node.attrs.threads as CommentThread[];
+    }
+  });
+  return threads;
+}
+
+function docWithCommentThreads(doc: PMNode, meta: DocMeta): PMNode {
+  const embedded = commentThreadsInDoc(doc);
+  const threads = embedded ?? meta.comments ?? [];
+  if (embedded && sameThreads(embedded, threads)) return doc;
+  if (!embedded && !threads.length) return doc;
+
+  const content: PMNode[] = [];
+  doc.forEach((node) => {
+    if (node.type.name !== 'comment_state') content.push(node);
+  });
+  if (threads.length) content.push(schema.nodes.comment_state.create({ threads }));
+  return doc.type.create(doc.attrs, Fragment.fromArray(content), doc.marks);
+}
+
+function metaWithDocumentThreads(doc: PMNode, meta: DocMeta): DocMeta {
+  const embedded = commentThreadsInDoc(doc);
+  return embedded ? { ...meta, comments: embedded } : meta;
+}
+
+function sameThreads(a: readonly CommentThread[], b: readonly CommentThread[]): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+function applyCommentThreads(
+  view: EditorView,
+  threads: readonly CommentThread[],
+  options: { add?: { id: string; from: number; to: number }; removeIds?: readonly string[]; close?: boolean } = {},
+): boolean {
+  const doc = view.state.doc;
+  const tr = view.state.tr;
+  if (options.add) {
+    const { id, from, to } = options.add;
+    if (from < to) tr.addMark(from, to, schema.marks.comment.create({ id }));
+  }
+
+  if (options.removeIds?.length) {
+    const ids = new Set(options.removeIds);
+    const ranges: { from: number; to: number; mark: import('prosemirror-model').Mark }[] = [];
+    doc.descendants((node, pos) => {
+      if (!node.isText) return true;
+      for (const mark of node.marks) {
+        if (mark.type.name === 'comment' && ids.has(String(mark.attrs.id))) {
+          ranges.push({ from: pos, to: pos + node.nodeSize, mark });
+        }
+      }
+      return true;
+    });
+    for (const range of ranges) tr.removeMark(range.from, range.to, range.mark);
+  }
+
+  const stateNodes: { pos: number; node: PMNode }[] = [];
+  doc.forEach((node, offset) => {
+    if (node.type.name === 'comment_state') stateNodes.push({ pos: offset, node });
+  });
+  const stateEntry = stateNodes[0];
+  if (stateEntry && threads.length) {
+    if (!sameThreads((stateEntry.node.attrs.threads as CommentThread[]) ?? [], threads)) {
+      tr.setNodeMarkup(stateEntry.pos, undefined, { ...stateEntry.node.attrs, threads: [...threads] });
+    }
+  } else if (stateEntry) {
+    tr.delete(stateEntry.pos, stateEntry.pos + stateEntry.node.nodeSize);
+  } else if (threads.length) {
+    tr.insert(doc.content.size, schema.nodes.comment_state.create({ threads: [...threads] }));
+  }
+
+  if (!tr.docChanged) return false;
+  view.dispatch((options.close ? closeHistory(tr) : tr).scrollIntoView());
+  return true;
+}
+
 export default function App() {
   const [ui, setUi] = useState<UIState>(() => initialUi(loadPrefs()));
   const [bootDoc, setBootDoc] = useState<BootDoc | null>(null);
@@ -127,9 +220,8 @@ export default function App() {
   const saveTimer = useRef<number | null>(null);
   const measureFrame = useRef<number | null>(null);
   const toastSeq = useRef(0);
-  const saving = useRef(false);
-  const pendingSave = useRef(false);
   const editSeq = useRef(0);
+  const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const persistRef = useRef<() => Promise<boolean>>(async () => false);
 
   const view = viewRef.current;
@@ -146,6 +238,16 @@ export default function App() {
     const id = toastSeq.current;
     setToasts((items) => [...items.slice(-3), { id, message, tone }]);
   }, []);
+  const requireEditing = useCallback(() => {
+    if (uiRef.current.documentMode === 'editing' && uiRef.current.viewMode !== 'read') return true;
+    notify('Switch to Editing mode to change document content.', 'neutral');
+    return false;
+  }, [notify]);
+  const requireCommenting = useCallback(() => {
+    if (uiRef.current.documentMode !== 'viewing' && uiRef.current.viewMode !== 'read') return true;
+    notify('Switch out of Viewing mode to change comments.', 'neutral');
+    return false;
+  }, [notify]);
   const dismissToast = useCallback((id: number) => setToasts((items) => items.filter((toast) => toast.id !== id)), []);
 
   const measure = useCallback((target: EditorView) => {
@@ -182,18 +284,11 @@ export default function App() {
     [measure],
   );
 
-  const persist = useCallback(async (): Promise<boolean> => {
+  const writeCurrentDocument = useCallback(async (): Promise<boolean> => {
     const target = viewRef.current;
     const id = docIdRef.current;
     if (!target || !id) return false;
-    if (saving.current) {
-      pendingSave.current = true;
-      return false;
-    }
-    if (saveTimer.current) window.clearTimeout(saveTimer.current);
-    saving.current = true;
     const seq = editSeq.current;
-    setUi((previous) => (previous.saveState === 'saving' ? previous : { ...previous, saveState: 'saving' }));
     const counts = countWords(target.state.doc);
     const record: StoredDoc = {
       id,
@@ -204,6 +299,7 @@ export default function App() {
       doc: docJson(target.state.doc),
       meta: uiRef.current.meta,
     };
+    setUi((previous) => (previous.saveState === 'saving' ? previous : { ...previous, saveState: 'saving' }));
     try {
       await saveDoc(record);
       if (docIdRef.current === id) {
@@ -218,37 +314,33 @@ export default function App() {
       if (docIdRef.current === id) setUi((previous) => ({ ...previous, saveState: 'error' }));
       notify(errorMessage(error, 'The document could not be saved in this browser.'), 'error');
       return false;
-    } finally {
-      saving.current = false;
-      if (pendingSave.current) {
-        pendingSave.current = false;
-        void persistRef.current();
-      }
     }
   }, [notify]);
+
+  const enqueueSave = useCallback((): Promise<boolean> => {
+    const task = saveQueue.current.then(writeCurrentDocument, writeCurrentDocument);
+    saveQueue.current = task.then(() => undefined, () => undefined);
+    return task;
+  }, [writeCurrentDocument]);
+
+  const persist = useCallback((): Promise<boolean> => {
+    if (saveTimer.current) window.clearTimeout(saveTimer.current);
+    return enqueueSave();
+  }, [enqueueSave]);
 
   persistRef.current = persist;
 
-  /** Snapshot the current page immediately before switching documents. */
-  const flushDoc = useCallback(async () => {
-    const target = viewRef.current;
-    const id = docIdRef.current;
-    if (!target || !id) return;
-    const counts = countWords(target.state.doc);
-    try {
-      await saveDoc({
-        id,
-        name: uiRef.current.docName.trim() || 'Untitled document',
-        updatedAt: Date.now(),
-        words: counts.words,
-        pages: getPagination(target)?.pages ?? uiRef.current.pageCount,
-        doc: docJson(target.state.doc),
-        meta: uiRef.current.meta,
-      });
-    } catch (error) {
-      notify(errorMessage(error, 'The current document could not be saved before switching.'), 'error');
+  /** Flush all queued writes and retry if the document changed while saving. */
+  const flushDoc = useCallback(async (): Promise<boolean> => {
+    if (!viewRef.current || !docIdRef.current) return false;
+    if (saveTimer.current) window.clearTimeout(saveTimer.current);
+    for (;;) {
+      const seq = editSeq.current;
+      const saved = await enqueueSave();
+      if (!saved) return false;
+      if (seq === editSeq.current) return true;
     }
-  }, [notify]);
+  }, [enqueueSave]);
 
   const markDirty = useCallback(() => {
     editSeq.current += 1;
@@ -305,15 +397,17 @@ export default function App() {
         if (warning) notify(warning, 'info');
         if (stored) {
           try {
-            const doc = PMNode.fromJSON(schema, stored.doc as never);
-            doc.check();
+            const parsedDoc = PMNode.fromJSON(schema, stored.doc as never);
+            parsedDoc.check();
+            const doc = docWithCommentThreads(parsedDoc, stored.meta);
+            const meta = metaWithDocumentThreads(doc, stored.meta);
             docIdRef.current = stored.id;
-            setBootDoc({ id: stored.id, name: stored.name, doc, meta: stored.meta });
+            setBootDoc({ id: stored.id, name: stored.name, doc, meta });
             setUi((previous) => ({
               ...previous,
               docName: stored?.name ?? previous.docName,
-              meta: stored?.meta ?? previous.meta,
-              language: stored?.meta.language ?? 'en',
+              meta,
+              language: meta.language ?? 'en',
               theme: prefs.theme ?? previous.theme,
               ruler: prefs.ruler ?? previous.ruler,
               ribbonMode: prefs.ribbonMode ?? previous.ribbonMode,
@@ -379,8 +473,8 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = ui.theme;
-    savePrefs({ theme: ui.theme, ribbonMode: ui.ribbonMode, ruler: ui.ruler, spellcheck: ui.spellcheck, zoom: ui.zoom });
-  }, [ui.theme, ui.ribbonMode, ui.ruler, ui.spellcheck, ui.zoom]);
+    savePrefs({ theme: ui.theme, ribbonMode: ui.ribbonMode, ruler: ui.ruler, spellcheck: ui.spellcheck, pasteBehavior: ui.pasteBehavior, zoom: ui.zoom });
+  }, [ui.theme, ui.ribbonMode, ui.ruler, ui.spellcheck, ui.pasteBehavior, ui.zoom]);
 
   useEffect(() => {
     const onOnline = () => setUi((previous) => ({ ...previous, online: true }));
@@ -434,7 +528,13 @@ export default function App() {
     (target: EditorView, tr: import('prosemirror-state').Transaction) => {
       viewRef.current = target;
       setRevision((value) => value + 1);
-      if (tr.docChanged) markDirty();
+      if (tr.docChanged) {
+        markDirty();
+        const threads = commentThreadsInDoc(target.state.doc) ?? [];
+        if (!sameThreads(uiRef.current.meta.comments, threads)) {
+          setUi((previous) => ({ ...previous, meta: { ...previous.meta, comments: threads } }));
+        }
+      }
       if (tr.selectionSet && uiRef.current.painterActive && uiRef.current.painterMarks && !tr.docChanged) {
         const marks = uiRef.current.painterMarks;
         setUi((previous) => ({ ...previous, painterActive: false, painterMarks: null }));
@@ -450,16 +550,19 @@ export default function App() {
   /* Document lifecycle ---------------------------------------------------- */
 
   const replaceDoc = useCallback((next: BootDoc) => {
+    const doc = docWithCommentThreads(next.doc, next.meta);
+    const normalized = { ...next, doc, meta: metaWithDocumentThreads(doc, next.meta) };
     viewRef.current = null;
-    docIdRef.current = next.id;
-    setBootDoc(next);
+    docIdRef.current = normalized.id;
+    setBootDoc(normalized);
     setEditorKey((value) => value + 1);
     setActiveTab('home');
     setUi((previous) => ({
       ...previous,
-      docName: next.name,
-      meta: next.meta,
-      language: next.meta.language,
+      docName: normalized.name,
+      meta: normalized.meta,
+      language: normalized.meta.language,
+      documentMode: 'editing',
       dialog: null,
       fileOpen: false,
       pageCount: 1,
@@ -475,31 +578,38 @@ export default function App() {
   const newDocument = useCallback(
     async (templateId?: string) => {
       await persist();
-      await flushDoc();
+      if (!(await flushDoc())) return;
       const template = templateId ? templateById(templateId) : templateById('blank');
       const built = template ? template.build() : { doc: emptyDoc(), meta: defaultMeta({ footer: 'INKLEAF' }), suggestedName: 'Untitled document' };
+      const name = !templateId || templateId === 'blank' ? dateBasedDocumentName() : built.suggestedName;
       const id = makeId();
       const counts = countWords(built.doc);
       const createdAt = Date.now();
-      await saveDoc({
-        id,
-        name: built.suggestedName,
-        updatedAt: createdAt,
-        words: counts.words,
-        pages: 1,
-        doc: docJson(built.doc),
-        meta: built.meta,
-      });
+      try {
+        await saveDoc({
+          id,
+          name,
+          updatedAt: createdAt,
+          words: counts.words,
+          pages: 1,
+          doc: docJson(built.doc),
+          meta: built.meta,
+        });
+      } catch (error) {
+        notify(errorMessage(error, 'The new document could not be saved, so the current document was kept open.'), 'error');
+        return;
+      }
       docIdRef.current = id;
       viewRef.current = null;
-      setBootDoc({ id, name: built.suggestedName, doc: built.doc, meta: built.meta });
+      setBootDoc({ id, name, doc: built.doc, meta: built.meta });
       setEditorKey((value) => value + 1);
       setActiveTab('home');
       setUi((previous) => ({
         ...previous,
-        docName: built.suggestedName,
+        docName: name,
         meta: built.meta,
         language: built.meta.language,
+        documentMode: 'editing',
         dialog: null,
         fileOpen: false,
         pageCount: 1,
@@ -522,7 +632,7 @@ export default function App() {
       try {
         const result = await importFile(file);
         await persist();
-        await flushDoc();
+        if (!(await flushDoc())) return;
         const id = makeId();
         const counts = countWords(result.doc);
         await saveDoc({
@@ -564,10 +674,11 @@ export default function App() {
           await loadRecents();
           return;
         }
-        const doc = PMNode.fromJSON(schema, stored.doc as never);
-        doc.check();
+        const parsedDoc = PMNode.fromJSON(schema, stored.doc as never);
+        parsedDoc.check();
+        const doc = docWithCommentThreads(parsedDoc, stored.meta);
         await persist();
-        await flushDoc();
+        if (!(await flushDoc())) return;
         replaceDoc({ id, name: stored.name, doc, meta: stored.meta });
         notify(`Opened ${stored.name || 'the document'}.`, 'success');
       } catch (error) {
@@ -657,6 +768,7 @@ export default function App() {
 
   const updateMargins = useCallback(
     (margins: import('../editor/geometry').Margins) => {
+      if (!requireEditing()) return;
       setUi((previous) => ({
         ...previous,
         meta: { ...previous.meta, pageSetup: { ...previous.meta.pageSetup, margins } },
@@ -668,11 +780,12 @@ export default function App() {
         scheduleMeasure(viewRef.current);
       }
     },
-    [markDirty, scheduleMeasure],
+    [markDirty, requireEditing, scheduleMeasure],
   );
 
   const updateMeta = useCallback(
     (patch: Partial<DocMeta>) => {
+      if (!requireEditing()) return;
       setUi((previous) => {
         const meta = { ...previous.meta, ...patch };
         return { ...previous, meta, language: meta.language, saveState: 'dirty' };
@@ -683,21 +796,23 @@ export default function App() {
         scheduleMeasure(viewRef.current);
       }
     },
-    [markDirty, scheduleMeasure],
+    [markDirty, requireEditing, scheduleMeasure],
   );
 
   const setLanguage = useCallback(
     (language: DocLanguage) => {
+      if (!requireEditing()) return;
       updateMeta({ language });
       if (viewRef.current) refreshPagination(viewRef.current);
       const labels: Record<DocLanguage, string> = { en: 'English (US)', ur: 'Urdu', ar: 'Arabic' };
       notify(`Document language set to ${labels[language]}.`, 'success');
     },
-    [notify, updateMeta],
+    [notify, requireEditing, updateMeta],
   );
 
   const addComment = useCallback(
     (body: string) => {
+      if (!requireCommenting()) return;
       const target = viewRef.current;
       if (!target) return;
       if (target.state.selection.empty) {
@@ -705,7 +820,10 @@ export default function App() {
         return;
       }
       const id = nextCommentId(uiRef.current.meta);
-      if (!applyTransaction(target, toggleCommentMark(id))) {
+      const thread: CommentThread = { id, author: 'You', createdAt: Date.now(), body, resolved: false, replies: [] };
+      const { from, to } = target.state.selection;
+      const comments = [...uiRef.current.meta.comments, thread];
+      if (!applyCommentThreads(target, comments, { add: { id, from, to } })) {
         notify('The comment could not be attached to that selection.', 'error');
         return;
       }
@@ -713,19 +831,11 @@ export default function App() {
         ...previous,
         dialog: null,
         pane: 'comments',
-        saveState: 'dirty',
-        meta: {
-          ...previous.meta,
-          comments: [
-            ...previous.meta.comments,
-            { id, author: 'You', createdAt: Date.now(), body, resolved: false, replies: [] },
-          ],
-        },
+        meta: { ...previous.meta, comments },
       }));
-      markDirty();
       notify('Comment added.', 'success');
     },
-    [markDirty, notify],
+    [notify, requireCommenting],
   );
 
   const selectComment = useCallback(
@@ -753,26 +863,9 @@ export default function App() {
     [notify],
   );
 
-  const removeCommentMarks = useCallback((id: string) => {
-    const target = viewRef.current;
-    if (!target) return;
-    const ranges: { from: number; to: number }[] = [];
-    target.state.doc.descendants((node, pos) => {
-      if (!node.isText) return true;
-      if (!node.marks.some((mark) => mark.type.name === 'comment' && mark.attrs.id === id)) return true;
-      ranges.push({ from: pos, to: pos + node.nodeSize });
-      return true;
-    });
-    if (!ranges.length) return;
-    const tr = target.state.tr;
-    for (let index = ranges.length - 1; index >= 0; index -= 1) {
-      tr.removeMark(ranges[index].from, ranges[index].to, schema.marks.comment);
-    }
-    target.dispatch(tr);
-  }, []);
-
   const insertEndnote = useCallback(
     (text: string) => {
+      if (!requireEditing()) return;
       const target = viewRef.current;
       if (!target) return;
       const meta = uiRef.current.meta;
@@ -787,11 +880,12 @@ export default function App() {
       markDirty();
       notify('Endnote inserted at the cursor.', 'success');
     },
-    [markDirty, notify],
+    [markDirty, notify, requireEditing],
   );
 
   const updateEndnote = useCallback(
     (id: number, text: string) => {
+      if (!requireEditing()) return;
       setUi((previous) => ({
         ...previous,
         saveState: 'dirty',
@@ -799,11 +893,12 @@ export default function App() {
       }));
       markDirty();
     },
-    [markDirty],
+    [markDirty, requireEditing],
   );
 
   const deleteEndnote = useCallback(
     (id: number) => {
+      if (!requireEditing()) return;
       const target = viewRef.current;
       const meta = uiRef.current.meta;
       const previousNotes = [...meta.endnotes].sort((a, b) => a.id - b.id);
@@ -836,25 +931,28 @@ export default function App() {
       markDirty();
       notify('Endnote deleted, later notes renumbered.', 'success');
     },
-    [markDirty, notify],
+    [markDirty, notify, requireEditing],
   );
 
   const insertSymbol = useCallback((symbol: string) => {
+    if (!requireEditing()) return;
     const target = viewRef.current;
     if (!target) return;
     target.dispatch(target.state.tr.insertText(symbol));
     target.focus();
-  }, []);
+  }, [requireEditing]);
 
   const insertDateTime = useCallback(
     (text: string) => {
+      if (!requireEditing()) return;
       insertSymbol(text);
       notify('Date inserted.', 'success');
     },
-    [insertSymbol, notify],
+    [insertSymbol, notify, requireEditing],
   );
 
   const insertImage = useCallback((src: string, alt: string, width: number) => {
+    if (!requireEditing()) return;
     const target = viewRef.current;
     if (!target) return;
     const node = schema.nodes.image.create({ src, alt, width, align: 'center' });
@@ -865,10 +963,11 @@ export default function App() {
     tr.setSelection(TextSelection.near(tr.doc.resolve(after + 1)));
     target.dispatch(tr.scrollIntoView());
     target.focus();
-  }, []);
+  }, [requireEditing]);
 
   const applyLink = useCallback(
     (href: string, title: string) => {
+      if (!requireEditing()) return;
       const target = viewRef.current;
       if (!target) return;
       if (applyTransaction(target, setLink(href, title))) {
@@ -878,7 +977,7 @@ export default function App() {
         notify('Select the words that should become the link.', 'error');
       }
     },
-    [notify],
+    [notify, requireEditing],
   );
 
   const goToPage = useCallback(
@@ -933,53 +1032,58 @@ export default function App() {
 
   const resolveComment = useCallback(
     (id: string, resolved: boolean) => {
-      setUi((previous) => ({
-        ...previous,
-        saveState: 'dirty',
-        meta: {
-          ...previous.meta,
-          comments: previous.meta.comments.map((comment) => (comment.id === id ? { ...comment, resolved } : comment)),
-        },
-      }));
-      markDirty();
+      if (!requireCommenting()) return;
+      const comments = uiRef.current.meta.comments.map((comment) => (comment.id === id ? { ...comment, resolved } : comment));
+      const target = viewRef.current;
+      const changed = target ? applyCommentThreads(target, comments) : false;
+      setUi((previous) => ({ ...previous, meta: { ...previous.meta, comments } }));
+      if (!changed) markDirty();
     },
-    [markDirty],
+    [markDirty, requireCommenting],
   );
 
   const deleteComment = useCallback(
     (id: string) => {
-      removeCommentMarks(id);
-      setUi((previous) => ({
-        ...previous,
-        saveState: 'dirty',
-        meta: { ...previous.meta, comments: previous.meta.comments.filter((comment) => comment.id !== id) },
-      }));
-      markDirty();
-      notify('Comment deleted.', 'success');
+      if (!requireCommenting()) return;
+      const comments = uiRef.current.meta.comments.filter((comment) => comment.id !== id);
+      const target = viewRef.current;
+      const changed = target ? applyCommentThreads(target, comments, { removeIds: [id], close: true }) : false;
+      setUi((previous) => ({ ...previous, meta: { ...previous.meta, comments } }));
+      if (!changed) markDirty();
+      notify('Comment deleted. Undo restores the thread.', 'success');
     },
-    [markDirty, notify, removeCommentMarks],
+    [markDirty, notify, requireCommenting],
   );
+
+  const deleteResolvedComments = useCallback(() => {
+    if (!requireCommenting()) return;
+    const resolved = uiRef.current.meta.comments.filter((comment) => comment.resolved);
+    if (!resolved.length) {
+      notify('There are no resolved comments to delete.', 'neutral');
+      return;
+    }
+    const ids = resolved.map((comment) => comment.id);
+    const comments = uiRef.current.meta.comments.filter((comment) => !comment.resolved);
+    const target = viewRef.current;
+    const changed = target ? applyCommentThreads(target, comments, { removeIds: ids, close: true }) : false;
+    setUi((previous) => ({ ...previous, meta: { ...previous.meta, comments } }));
+    if (!changed) markDirty();
+    notify(`Deleted ${resolved.length} resolved comment${resolved.length === 1 ? '' : 's'}. Undo once to restore them.`, 'success');
+  }, [markDirty, notify, requireCommenting]);
 
   const replyComment = useCallback(
     (id: string, body: string) => {
-      setUi((previous) => ({
-        ...previous,
-        saveState: 'dirty',
-        meta: {
-          ...previous.meta,
-          comments: previous.meta.comments.map((comment) =>
-            comment.id === id
-              ? {
-                  ...comment,
-                  replies: [...comment.replies, { id: makeId('reply'), author: 'You', createdAt: Date.now(), body }],
-                }
-              : comment,
-          ),
-        },
-      }));
-      markDirty();
+      if (!requireCommenting()) return;
+      const reply = { id: makeId('reply'), author: 'You', createdAt: Date.now(), body };
+      const comments = uiRef.current.meta.comments.map((comment) =>
+        comment.id === id ? { ...comment, replies: [...comment.replies, reply] } : comment,
+      );
+      const target = viewRef.current;
+      const changed = target ? applyCommentThreads(target, comments) : false;
+      setUi((previous) => ({ ...previous, meta: { ...previous.meta, comments } }));
+      if (!changed) markDirty();
     },
-    [markDirty],
+    [markDirty, requireCommenting],
   );
 
   const readAloud = useCallback(() => {
@@ -1044,6 +1148,7 @@ export default function App() {
   }, [notify]);
 
   const cutSelection = useCallback(async (): Promise<boolean> => {
+    if (!requireEditing()) return false;
     const target = viewRef.current;
     if (!target) return false;
     if (target.state.selection.empty) {
@@ -1055,29 +1160,56 @@ export default function App() {
     target.dispatch(target.state.tr.deleteSelection());
     target.focus();
     return true;
-  }, [copySelection, notify]);
+  }, [copySelection, notify, requireEditing]);
 
   const pasteClipboard = useCallback(async (): Promise<boolean> => {
+    if (!requireEditing()) return false;
     const target = viewRef.current;
     if (!target) return false;
     try {
-      const text = await navigator.clipboard.readText();
-      if (!text) {
+      let text = '';
+      let html = '';
+      if (navigator.clipboard.read) {
+        const items = await navigator.clipboard.read();
+        for (const item of items) {
+          if (!text && item.types.includes('text/plain')) text = await (await item.getType('text/plain')).text();
+          if (!html && item.types.includes('text/html')) html = await (await item.getType('text/html')).text();
+        }
+      } else {
+        text = await navigator.clipboard.readText();
+      }
+      if (!text && !html) {
         notify('The clipboard is empty.', 'neutral');
         return false;
       }
-      target.dispatch(target.state.tr.insertText(text));
+
+      const { from, to, empty } = target.state.selection;
+      const pastedUrl = !empty ? normalizeClipboardUrl(text) : null;
+      if (pastedUrl) {
+        const link = schema.marks.link.create({ href: pastedUrl, title: null });
+        target.dispatch(target.state.tr.removeMark(from, to, schema.marks.link).addMark(from, to, link).scrollIntoView());
+        notify('Selected text linked. The address was not opened.', 'success');
+      } else if (uiRef.current.pasteBehavior === 'text-only' || !html) {
+        target.pasteText(text);
+        notify('Pasted as plain text.', 'success');
+      } else if (uiRef.current.pasteBehavior === 'merge') {
+        target.pasteHTML(stripSourceFormatting(html));
+        notify('Pasted with destination formatting.', 'success');
+      } else {
+        target.pasteHTML(html);
+        notify('Pasted with source formatting.', 'success');
+      }
       target.focus();
-      notify('Pasted from the clipboard.', 'success');
       return true;
     } catch {
       notify('The browser blocked clipboard access. Use Ctrl+V instead.', 'error');
       return false;
     }
-  }, [notify]);
+  }, [notify, requireEditing]);
 
   const restoreVersion = useCallback(
     async (id: string) => {
+      if (!requireEditing()) return;
       const target = viewRef.current;
       if (!target) return;
       const version = await loadVersion(id);
@@ -1086,24 +1218,27 @@ export default function App() {
         return;
       }
       await writeVersion();
-      const restored = PMNode.fromJSON(schema, version.doc as never);
-      restored.check();
+      const parsed = PMNode.fromJSON(schema, version.doc as never);
+      parsed.check();
+      const restored = docWithCommentThreads(parsed, version.meta);
       target.dispatch(target.state.tr.replaceWith(0, target.state.doc.content.size, restored.content));
-      setUi((previous) => ({ ...previous, meta: version.meta, language: version.meta.language, saveState: 'dirty', versions: [] }));
+      const restoredMeta = { ...version.meta, comments: commentThreadsInDoc(restored) ?? version.meta.comments };
+      setUi((previous) => ({ ...previous, meta: restoredMeta, language: version.meta.language, saveState: 'dirty', versions: [] }));
       markDirty();
       await loadVersions();
       notify('Earlier version restored. The version you were on was saved first.', 'success');
     },
-    [loadVersions, markDirty, notify, writeVersion],
+    [loadVersions, markDirty, notify, requireEditing, writeVersion],
   );
 
   const deleteVersion = useCallback(
     async (id: string) => {
+      if (!requireEditing()) return;
       await deleteStoredVersion(id);
       await loadVersions();
       notify('Version deleted.', 'success');
     },
-    [loadVersions, notify],
+    [loadVersions, notify, requireEditing],
   );
 
   const saveVersion = useCallback(async () => {
@@ -1136,6 +1271,7 @@ export default function App() {
   }, [notify]);
 
   const insertTableOfContents = useCallback(() => {
+    if (!requireEditing()) return;
     const target = viewRef.current;
     if (!target) return;
     if (!headingsOf(target.state.doc).length) {
@@ -1146,9 +1282,10 @@ export default function App() {
       markDirty();
       notify('Contents inserted. Use Update table of contents after editing headings.', 'success');
     }
-  }, [markDirty, notify]);
+  }, [markDirty, notify, requireEditing]);
 
   const updateTableOfContents = useCallback(() => {
+    if (!requireEditing()) return;
     const target = viewRef.current;
     if (!target) return;
     if (replaceToc(target)) {
@@ -1157,7 +1294,7 @@ export default function App() {
     } else {
       notify('There is no contents list in this document.', 'neutral');
     }
-  }, [markDirty, notify]);
+  }, [markDirty, notify, requireEditing]);
 
   const api: AppApi = {
     notify,
@@ -1183,6 +1320,17 @@ export default function App() {
           scheduleMeasure(viewRef.current);
         }
       }, 30);
+    },
+    setDocumentMode: (mode: DocumentMode) => {
+      setUi((previous) => ({ ...previous, documentMode: mode, dialog: null, commentDraft: '', painterActive: false, painterMarks: null }));
+      window.setTimeout(() => viewRef.current?.focus(), 0);
+      const message = mode === 'editing' ? 'Editing mode on.' : mode === 'reviewing' ? 'Reviewing mode: text is read-only; comments can still be added.' : 'Viewing mode on. This document is read-only.';
+      notify(message, 'info');
+    },
+    setPasteBehavior: (behavior: PasteBehavior) => {
+      setUi((previous) => ({ ...previous, pasteBehavior: behavior }));
+      const labels: Record<PasteBehavior, string> = { 'keep-source': 'Keep source formatting', merge: 'Merge with destination formatting', 'text-only': 'Text only' };
+      notify(`Default paste behavior: ${labels[behavior]}.`, 'success');
     },
     setTheme: (theme: ThemeMode) => setUi((previous) => ({ ...previous, theme })),
     setZoom: (zoom: number | 'fit') => {
@@ -1219,6 +1367,7 @@ export default function App() {
     exportAs: (format: ExportFormat) => (format === 'pdf' ? doPrint() : exportAs(format)),
     printDocument: doPrint,
     rename: (name: string) => {
+      if (!requireEditing()) return;
       setUi((previous) => ({ ...previous, docName: name }));
       markDirty();
     },
@@ -1227,6 +1376,7 @@ export default function App() {
     cutSelection,
     pasteClipboard,
     startFormatPainter: (marks) => {
+      if (!requireEditing()) return;
       if (!marks || !marks.length) {
         if (uiRef.current.painterActive) {
           setUi((previous) => ({ ...previous, painterActive: false, painterMarks: null }));
@@ -1240,6 +1390,7 @@ export default function App() {
     },
     setCommentDraft: (draft: string) => setUi((previous) => ({ ...previous, commentDraft: draft })),
     beginComment: () => {
+      if (!requireCommenting()) return;
       const target = viewRef.current;
       if (!target || target.state.selection.empty) {
         notify('Select some text first. A comment needs words to hold on to.', 'neutral');
@@ -1254,6 +1405,7 @@ export default function App() {
     replyComment,
     resolveComment,
     deleteComment,
+    deleteResolvedComments,
     selectComment,
     insertEndnote,
     updateEndnote,
@@ -1279,6 +1431,7 @@ export default function App() {
     },
     getHeadingPage,
     insertTable: (rows, cols, header) => {
+      if (!requireEditing()) return;
       const target = viewRef.current;
       if (!target) return;
       if (applyTransaction(target, insertTableCommand(rows, cols, header))) {
@@ -1287,6 +1440,7 @@ export default function App() {
       }
     },
     deleteTable: () => {
+      if (!requireEditing()) return;
       const target = viewRef.current;
       if (target) applyTransaction(target, deleteTable);
     },
@@ -1298,6 +1452,10 @@ export default function App() {
       const command = getCommand(id);
       const target = viewRef.current;
       if (!command) return;
+      if (!commandAllowedInMode(command.id, uiRef.current.documentMode, uiRef.current.viewMode)) {
+        notify('Switch to Editing mode to change document content.', 'neutral');
+        return;
+      }
       if (target && command.isEnabled && !command.isEnabled(target.state, uiRef.current)) {
         notify(command.hint ?? `${command.label} is not available here.`, 'neutral');
         return;
@@ -1459,12 +1617,27 @@ export default function App() {
                 onImageFiles: (files) => {
                   void (async () => {
                     for (const file of files) {
-                      const { readFileAsDataUrl } = await import('../lib/download');
                       const src = await readFileAsDataUrl(file);
                       insertImage(src, file.name, 100);
                     }
                   })();
                 },
+                onChecklistToggle: (position) => {
+                  const target = viewRef.current;
+                  const item = target?.state.doc.nodeAt(position);
+                  if (!target || uiRef.current.documentMode !== 'editing' || uiRef.current.viewMode === 'read' || item?.type.name !== 'list_item' || typeof item.attrs.checked !== 'boolean') return;
+                  target.dispatch(target.state.tr.setNodeMarkup(position, undefined, { ...item.attrs, checked: !item.attrs.checked }).scrollIntoView());
+                },
+                canApplyTransaction: (before, after) => {
+                  const current = uiRef.current;
+                  if (current.viewMode === 'read' || current.documentMode === 'viewing') return false;
+                  if (current.documentMode === 'editing') return true;
+                  const commentOnly = sameDocumentOutsideComments(before, after);
+                  if (!commentOnly) notify('Reviewing mode only allows comment changes; this edit was blocked.', 'neutral');
+                  return commentOnly;
+                },
+                canHistoryChange: () => uiRef.current.documentMode !== 'viewing' && uiRef.current.viewMode !== 'read',
+                getPasteBehavior: () => uiRef.current.pasteBehavior,
               }}
               onReady={onReady}
               onMarginsChange={updateMargins}

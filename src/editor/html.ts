@@ -1,4 +1,4 @@
-import { DOMParser as PMDOMParser, DOMSerializer, type Node as PMNode } from 'prosemirror-model';
+import { DOMParser as PMDOMParser, DOMSerializer, Fragment, type Node as PMNode } from 'prosemirror-model';
 import { schema } from './schema';
 
 const parser = PMDOMParser.fromSchema(schema);
@@ -20,15 +20,31 @@ export function domToDoc(body: HTMLElement): PMNode {
   return parser.parse(body);
 }
 
+function visibleContent(doc: PMNode): Fragment {
+  const nodes: PMNode[] = [];
+  doc.forEach((node) => {
+    if (node.type.name !== 'comment_state') nodes.push(node);
+  });
+  return Fragment.fromArray(nodes);
+}
+
 export function docToDomFragment(doc: PMNode): DocumentFragment {
   const fragment = document.createDocumentFragment();
-  fragment.appendChild(serializer.serializeFragment(doc.content));
+  fragment.appendChild(serializer.serializeFragment(visibleContent(doc)));
   return fragment;
 }
 
 export function docToHtml(doc: PMNode): string {
   const wrap = document.createElement('div');
-  wrap.appendChild(serializer.serializeFragment(doc.content));
+  wrap.appendChild(serializer.serializeFragment(visibleContent(doc)));
+  for (const button of [...wrap.querySelectorAll<HTMLButtonElement>('.checklist-toggle')]) {
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.checked = button.getAttribute('aria-checked') === 'true';
+    checkbox.className = 'checklist-toggle';
+    checkbox.setAttribute('aria-label', button.getAttribute('aria-label') ?? 'Checklist item');
+    button.replaceWith(checkbox);
+  }
   return wrap.innerHTML;
 }
 
@@ -48,6 +64,12 @@ export function standaloneHtml(title: string, doc: PMNode, extraCss = ''): strin
   table { border-collapse: collapse; width: 100%; }
   td, th { border: 1px solid #cbd3d1; padding: 6px 8px; }
   blockquote { border-left: 3px solid #cbd3d1; margin-left: 0; padding-left: 16px; color: #4e5d5b; }
+  ul.doc-list--checklist { list-style: none; padding-left: 0; }
+  .doc-checklist-item { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 5px; }
+  .checklist-content { flex: 1; min-width: 0; }
+  .checklist-content > p { margin: 0; }
+  .checklist-toggle { margin: 2px 0 0; accent-color: #0b6b63; vertical-align: top; }
+  .doc-checklist-item.is-checked .checklist-content { color: #4e5d5b; text-decoration: line-through; }
   img { max-width: 100%; }
   code { font-family: 'JetBrains Mono', monospace; background: #f5f7f6; padding: 1px 4px; }
   ${extraCss}

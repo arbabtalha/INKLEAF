@@ -21,22 +21,25 @@ No install, no account. Open the link, write, and export when you are done. Shar
 - Measured pagination: page breaks, spacers and headers/footers are calculated from the real text flow, not faked with CSS columns.
 - Paragraph and character styles modelled on Word — Normal, Title, Subtitle, Heading 1–3, Quote, Caption and Code — with a live style gallery and a styles pane.
 - Font family and size per run, bold, italic, underline, strikethrough, superscript, subscript, small caps, all caps, highlight, text colour, shading and borders.
-- Alignment, lists (bullets, numbers, multilevel), indents, line spacing, paragraph spacing, borders, shading, RTL/LTR direction, sorting and a format painter.
-- Cut/copy/paste, undo/redo, find and replace with match highlighting, and a full-screen focus mode.
+- Alignment, lists (bullets, numbers, multilevel and checklists), indents, line spacing, paragraph spacing, borders, shading, RTL/LTR direction, sorting and a format painter.
+- Cut/copy/paste with a saved default (keep source, merge formatting or text only); pasting one URL over selected text links the existing words without opening or fetching it.
+- Undo/redo, find and replace with match highlighting, and a full-screen focus mode.
 
 ### Documents
 - Insert tables (up to 8 × 8) with header rows, row/column insertion and deletion, merged cells, column resizing and a contextual **Table** tab.
 - Pictures from a file, a drop, the clipboard or a URL, with alt text and width.
 - Links (web, `mailto:`, `tel:` and internal heading anchors), page breaks, blank pages, horizontal rules and a symbol picker with recently used glyphs.
 - Page colour, text watermark, different first page, page numbers and header/footer tokens: `{{page}}`, `{{pages}}`, `{{date}}`, `{{name}}`.
-- Comments anchored to a selection, with replies and resolution; an endnote reference with linked notes; a table of contents generated from the headings.
-- Outline, find, comments, styles and version-history panes; a command palette with every command and its shortcut.
+- Comments anchored to a selection, with replies, resolution, author/status/@mention filters and one-step undo for deleting resolved threads; an endnote reference with linked notes; a table of contents generated from the headings.
+- Editing, Reviewing (comment-only) and read-only Viewing modes. Reviewing locks body text; it is not tracked changes.
+- A local Accessibility review for missing image alt text and skipped heading levels; advisory only, with no generated suggestions or compliance claim.
+- Outline, find, comments, styles, accessibility and version-history panes; a command palette with every command and its shortcut.
 
 ### Files
 - **Open** `.docx`, `.dotx`, `.txt`, `.md`, `.html` and INKLEAF’s own `.inkleaf`.
 - **Export** `.docx`, `.pdf` (through the system print dialog), `.html`, `.md`, `.txt` and `.inkleaf`.
-- **Save** autosaves to this browser’s IndexedDB about a second after you stop typing; explicit save, save-a-copy, recent documents and restorable versions are in **File**.
-- Every new document starts from a template: Blank, Welcome sample, Business letter, Quarterly report, Meeting notes or Urdu letter.
+- **Save** autosaves to this browser’s IndexedDB about a second after you stop typing; a new blank document is stored immediately with a date-based name. Explicit save, save-a-copy, recent documents and restorable versions are in **File**.
+- Every new document starts from a template: Blank, Welcome sample, Business letter, Quarterly report, Meeting notes or Urdu letter. Blank documents use `Document YYYY-MM-DD` as their initial name.
 
 ### Urdu and Arabic
 Right-to-left text is first-class: choosing Urdu or Arabic in the language menu sets the document direction and switches the editor to Nastaliq or Naskh; the Urdu letter template ships with the correct script font, and both scripts are embedded for export. Browser spell-check follows the document language when a dictionary is installed.
@@ -99,7 +102,7 @@ tests/            shell, interaction, feature and I/O suites
 
 ## Privacy
 
-Documents live in this browser’s IndexedDB. There is no backend, no sign-in, no telemetry and no third-party script. Export a copy to keep a document outside the browser. Clearing site data removes what is stored here.
+Documents live in this browser’s IndexedDB. There is no backend, no sign-in, no telemetry and no third-party script. Export a copy to keep a document outside the browser. Clearing site data removes what is stored here. Harf v1.1 features that require a provider, cloud identity or tagged-PDF pipeline are deliberately not enabled; see the [adoption notes](docs/harf-v1.1-inkleaf-adaptation.md).
 
 ---
 

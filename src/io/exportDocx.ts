@@ -219,7 +219,7 @@ function paragraphFor(
   images: Map<string, ImageInfo>,
   meta: DocMeta,
   contentWidth: number,
-  extra: { bulletLevel?: number; numbering?: { reference: string; level: number; instance: number }; pageBreakBefore?: boolean } = {},
+  extra: { bulletLevel?: number; numbering?: { reference: string; level: number; instance: number }; pageBreakBefore?: boolean; checklistPrefix?: string } = {},
 ): Paragraph {
   void meta;
   const attrs = node.attrs as Record<string, unknown>;
@@ -234,7 +234,7 @@ function paragraphFor(
     return new Paragraph({
       children: [
         new TextRun({
-          text: text || ' ',
+          text: `${extra.checklistPrefix ?? ''}${text || ' '}`,
           bold: variant === 'title',
           italics: variant !== 'title',
           size,
@@ -250,6 +250,7 @@ function paragraphFor(
   }
 
   const runs = inlineToRuns(node, images, defaults, contentWidth);
+  if (extra.checklistPrefix) runs.unshift(new TextRun({ text: extra.checklistPrefix, font: 'Arial', size: 20 }));
   const headingLevels = [
     HeadingLevel.HEADING_1,
     HeadingLevel.HEADING_2,
@@ -301,10 +302,12 @@ function listParagraphs(
     const first = item.firstChild;
     if (first) {
       if (first.type.name === 'paragraph' || first.type.name === 'heading') {
+        const checklistItem = typeof item.attrs.checked === 'boolean';
         out.push(
           paragraphFor(first, images, meta, contentWidth, {
-            bulletLevel: kind === 'bullet_list' ? level : undefined,
+            bulletLevel: kind === 'bullet_list' && !checklistItem ? level : undefined,
             numbering: kind === 'ordered_list' ? { reference: 'inkleaf-ordered', level: Math.min(8, level), instance: currentInstance || instance + 1 } : undefined,
+            checklistPrefix: checklistItem ? (item.attrs.checked ? '☑ ' : '☐ ') : undefined,
           }),
         );
       }

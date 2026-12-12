@@ -396,6 +396,62 @@
   margin: 0;
 }
 
+.ProseMirror ul.doc-list--checklist {
+  list-style: none;
+  padding-left: 0;
+}
+
+.ProseMirror ul.doc-list--checklist > li.doc-checklist-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
+.ProseMirror .checklist-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 17px;
+  width: 17px;
+  height: 17px;
+  margin: 2px 0 0;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: var(--page);
+  color: var(--accent-on);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ProseMirror .checklist-toggle:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+.ProseMirror .doc-checklist-item.is-checked .checklist-toggle {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.ProseMirror .checklist-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.ProseMirror .checklist-content > p {
+  margin: 0;
+}
+
+.ProseMirror .doc-checklist-item.is-checked .checklist-content {
+  color: var(--doc-muted);
+  text-decoration: line-through;
+}
+
 .ProseMirror .doc-code {
   font-family: var(--font-mono);
   font-size: 9.5pt;

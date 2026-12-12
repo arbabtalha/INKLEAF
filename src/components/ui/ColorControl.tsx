@@ -32,15 +32,17 @@ export interface ColorControlProps {
   allowNone?: boolean;
   noneLabel?: string;
   shortcut?: string;
+  disabled?: boolean;
 }
 
-export function ColorControl({ label, icon, value, onChange, type = 'text', allowNone = true, noneLabel = 'Automatic', shortcut }: ColorControlProps) {
+export function ColorControl({ label, icon, value, onChange, type = 'text', allowNone = true, noneLabel = 'Automatic', shortcut, disabled = false }: ColorControlProps) {
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
   const colors = type === 'highlight' ? HIGHLIGHTS : SWATCHES;
   const shown = value ?? (type === 'highlight' ? '#FFF1CC' : null);
 
   const choose = (color: string | null) => {
+    if (disabled) return;
     onChange(color);
     setOpen(false);
   };
@@ -55,6 +57,7 @@ export function ColorControl({ label, icon, value, onChange, type = 'text', allo
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={label}
+        disabled={disabled}
         title={shortcut ? `${label} (${shortcut})` : label}
       >
         <span className="rbtn__color-icon">
@@ -74,6 +77,7 @@ export function ColorControl({ label, icon, value, onChange, type = 'text', allo
                 className={`color-swatch${value?.toLowerCase() === color.toLowerCase() ? ' is-selected' : ''}`}
                 style={{ background: color }}
                 onClick={() => choose(color)}
+                disabled={disabled}
                 aria-label={`Apply ${color}`}
                 title={color}
               />
@@ -85,7 +89,8 @@ export function ColorControl({ label, icon, value, onChange, type = 'text', allo
               <input
                 type="color"
                 value={shown ?? '#14201F'}
-                onChange={(event) => onChange(event.target.value)}
+                onChange={(event) => { if (!disabled) onChange(event.target.value); }}
+                disabled={disabled}
                 aria-label={`${label}: custom colour`}
               />
             </label>

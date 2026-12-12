@@ -53,13 +53,13 @@ function markdownToHtml(source: string): string {
 
   const lines = source.replace(/\r\n?/g, '\n').split('\n');
   const out: string[] = [];
-  let list: 'ul' | 'ol' | null = null;
+  let list: 'ul' | 'ol' | 'task' | null = null;
   let inCode = false;
   const code: string[] = [];
 
   const closeList = () => {
     if (list) {
-      out.push(`</${list}>`);
+      out.push(list === 'ol' ? '</ol>' : '</ul>');
       list = null;
     }
   };
@@ -89,6 +89,17 @@ function markdownToHtml(source: string): string {
     if (heading) {
       closeList();
       out.push(`<h${heading[1].length}>${inline(heading[2])}</h${heading[1].length}>`);
+      continue;
+    }
+    const task = /^[-*+]\s+\[([ xX])\]\s+(.*)$/.exec(line);
+    if (task) {
+      if (list !== 'task') {
+        closeList();
+        out.push('<ul data-checklist="true">');
+        list = 'task';
+      }
+      const checked = task[1].toLowerCase() === 'x';
+      out.push(`<li data-checklist-item="true" data-checked="${checked}"><div class="checklist-content"><p>${inline(task[2])}</p></div></li>`);
       continue;
     }
     if (/^[-*+]\s+/.test(line)) {

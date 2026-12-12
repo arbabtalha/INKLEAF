@@ -22,6 +22,8 @@ import { changeFontSize, changeIndent, clearFormatting, insertPageBreak, isInLis
 import { paginationPlugin, type PaginationConfig } from './plugins/pagination';
 import { findPlugin } from './plugins/find';
 import { activeCommentPlugin } from './plugins/activeComment';
+import type { PasteBehavior } from '../app/types';
+import { normalizeClipboardUrl, stripSourceFormatting } from './paste';
 
 export interface EditorCallbacks {
   onTransaction(view: EditorView, tr: Transaction): void;
@@ -31,6 +33,10 @@ export interface EditorCallbacks {
   onInternalLink(id: string): void;
   onExternalLink(href: string): void;
   onImageFiles(files: File[]): void;
+  onChecklistToggle(position: number): void;
+  canApplyTransaction(before: PMNode, after: PMNode): boolean;
+  canHistoryChange(): boolean;
+  getPasteBehavior(): PasteBehavior;
   getPaginationConfig(): PaginationConfig;
 }
 
@@ -40,6 +46,36 @@ export interface EditorHandle {
 }
 
 const listItem = schema.nodes.list_item;
+const HISTORY_SHORTCUTS = new Set(['Mod-z', 'Mod-y', 'Shift-Mod-z']);
+
+function guardKeymap(commands: Record<string, Command>, callbacks: EditorCallbacks): Record<string, Command> {
+  return Object.fromEntries(
+    Object.entries(commands).map(([shortcut, command]) => [
+      shortcut,
+      (state, dispatch, view) => {
+        if (HISTORY_SHORTCUTS.has(shortcut)) {
+          if (!callbacks.canHistoryChange()) return false;
+        } else if (view && !view.editable) {
+          return false;
+        }
+        return command(state, dispatch, view);
+      },
+    ]),
+  );
+}
+
+function checklistItemPosition(view: EditorView, itemElement: HTMLElement): number {
+  let found = -1;
+  view.state.doc.descendants((node, pos) => {
+    if (node.type.name !== 'list_item' || typeof node.attrs.checked !== 'boolean') return true;
+    if (view.nodeDOM(pos) === itemElement) {
+      found = pos;
+      return false;
+    }
+    return true;
+  });
+  return found;
+}
 
 const tabInList: Command = (state, dispatch, view) => {
   if (isInTable(state)) return goToNextCell(1)(state, dispatch, view);
@@ -118,8 +154,8 @@ export function createEditor(
   const plugins = [
     history({ depth: 500, newGroupDelay: 400 }),
     buildInputRules(),
-    keymap(keys),
-    keymap(baseKeymap),
+    keymap(guardKeymap(keys, callbacks)),
+    keymap(guardKeymap(baseKeymap, callbacks)),
     dropCursor({ color: '#0B6B63', width: 2 }),
     gapCursor(),
     columnResizing({ handleWidth: 6, cellMinWidth: 48 }),
@@ -142,13 +178,24 @@ export function createEditor(
       'aria-multiline': 'true',
     },
     dispatchTransaction(tr) {
+      if (tr.docChanged && !callbacks.canApplyTransaction(view.state.doc, tr.doc)) return;
       const next = view.state.apply(tr);
       view.updateState(next);
       callbacks.onTransaction(view, tr);
     },
-    handleClick(_view, _pos, event) {
+    handleClick(view, _pos, event) {
       const target = event.target as HTMLElement | null;
       if (!target) return false;
+      const checklistToggle = target.closest<HTMLElement>('[data-checklist-toggle]');
+      if (checklistToggle) {
+        event.preventDefault();
+        const item = checklistToggle.closest<HTMLElement>('li[data-checklist-item]');
+        if (item) {
+          const position = checklistItemPosition(view, item);
+          if (position >= 0) callbacks.onChecklistToggle(position);
+        }
+        return true;
+      }
       const anchor = target.closest('a[href]');
       if (anchor) {
         event.preventDefault();
@@ -169,14 +216,50 @@ export function createEditor(
       }
       return false;
     },
-    handlePaste(_view, event) {
-      const files = Array.from(event.clipboardData?.files ?? []).filter((file) => file.type.startsWith('image/'));
-      if (!files.length) return false;
-      event.preventDefault();
-      callbacks.onImageFiles(files);
-      return true;
+    handlePaste(view, event) {
+      if (!view.editable) {
+        event.preventDefault();
+        return true;
+      }
+      const clipboard = event.clipboardData;
+      if (!clipboard) return false;
+      const files = Array.from(clipboard.files ?? []).filter((file) => file.type.startsWith('image/'));
+      if (files.length) {
+        event.preventDefault();
+        callbacks.onImageFiles(files);
+        return true;
+      }
+
+      const text = clipboard.getData('text/plain');
+      const { from, to, empty } = view.state.selection;
+      const pastedUrl = !empty ? normalizeClipboardUrl(text) : null;
+      if (pastedUrl) {
+        event.preventDefault();
+        const link = schema.marks.link.create({ href: pastedUrl, title: null });
+        view.dispatch(view.state.tr.removeMark(from, to, schema.marks.link).addMark(from, to, link).scrollIntoView());
+        return true;
+      }
+
+      const behavior = callbacks.getPasteBehavior();
+      if (behavior === 'text-only') {
+        event.preventDefault();
+        if (text) view.pasteText(text);
+        return true;
+      }
+
+      const html = clipboard.getData('text/html');
+      if (behavior === 'merge' && html) {
+        event.preventDefault();
+        view.pasteHTML(stripSourceFormatting(html));
+        return true;
+      }
+      return false;
     },
-    handleDrop(_view, event) {
+    handleDrop(view, event) {
+      if (!view.editable) {
+        event.preventDefault();
+        return true;
+      }
       const files = Array.from((event as DragEvent).dataTransfer?.files ?? []).filter((file) => file.type.startsWith('image/'));
       if (!files.length) return false;
       event.preventDefault();

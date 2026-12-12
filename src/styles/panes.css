@@ -105,6 +105,63 @@
   margin-bottom: 3px;
 }
 
+.comments-filters {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+  padding: 8px;
+  margin: 0 0 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-2);
+  background: var(--chrome-raised);
+}
+
+.comments-filters__title {
+  grid-column: 1 / -1;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ink-muted);
+  font-size: var(--fs-11);
+  font-weight: 600;
+}
+
+.comments-filters__field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  color: var(--ink-faint);
+  font-size: 10px;
+}
+
+.comments-filters__field select {
+  width: 100%;
+  height: 27px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-1);
+  background: var(--page);
+  color: var(--ink);
+  font-size: var(--fs-11);
+}
+
+.comments-filters__mention {
+  grid-column: 1 / -1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-muted);
+  font-size: var(--fs-11);
+}
+
+.comments-filters__mention input {
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
 /* Outline ----------------------------------------------------------------- */
 
 .outline-list {
@@ -466,6 +523,60 @@
 
 .style-row__sample--normal {
   font-size: 12px;
+}
+
+/* Accessibility ----------------------------------------------------------- */
+
+.accessibility-pane__intro,
+.accessibility-pane__clear {
+  margin: 2px 0 12px;
+  color: var(--ink-muted);
+  font-size: var(--fs-11);
+  line-height: 1.5;
+}
+
+.accessibility-pane__clear {
+  padding: 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-2);
+  background: var(--chrome-raised);
+}
+
+.accessibility-pane__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.accessibility-pane__item {
+  border: 1px solid var(--line);
+  border-radius: var(--r-2);
+  background: var(--chrome-raised);
+}
+
+.accessibility-pane__link {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px;
+  border-radius: inherit;
+  text-align: left;
+  color: var(--ink-muted);
+  font-size: var(--fs-11);
+  line-height: 1.45;
+}
+
+.accessibility-pane__link:hover {
+  background: var(--accent-tint);
+}
+
+.accessibility-pane__link strong {
+  color: var(--ink);
+  font-size: var(--fs-12);
 }
 
 /* Versions ---------------------------------------------------------------- */
