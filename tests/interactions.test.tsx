@@ -122,6 +122,23 @@ describe('INKLEAF interactions', () => {
     expect(document.body.textContent).toContain('What this document is');
   });
 
+  it('keeps Markdown typing and single-asterisk AutoFormat mutually exclusive', async () => {
+    await mount();
+    const markdown = button('Markdown typing shortcuts');
+    const autoFormat = button('AutoFormat *text* as bold');
+    expect(markdown).toBeTruthy();
+    expect(autoFormat).toBeTruthy();
+    await act(async () => markdown?.click());
+    expect(markdown?.getAttribute('aria-pressed')).toBe('true');
+    await act(async () => autoFormat?.click());
+    expect(autoFormat?.getAttribute('aria-pressed')).toBe('true');
+    expect(markdown?.getAttribute('aria-pressed')).toBe('false');
+    await settle(20);
+    const preferences = JSON.parse(localStorage.getItem('inkleaf:prefs') ?? '{}');
+    expect(preferences.markdownTyping).toBe(false);
+    expect(preferences.autoFormatBold).toBe(true);
+  });
+
   it('switches to the simple ribbon and back', async () => {
     await mount();
     const simple = [...host.querySelectorAll<HTMLButtonElement>('.segmented button')].find((element) => element.textContent === 'Simple');

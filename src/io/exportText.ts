@@ -1,5 +1,5 @@
-import type { Node as PMNode } from 'prosemirror-model';
-import type { DocMeta } from '../editor/docMeta';
+import { Fragment, type Node as PMNode } from 'prosemirror-model';
+import { defaultMeta, type DocMeta } from '../editor/docMeta';
 import { schema } from '../editor/schema';
 
 function markText(text: string, node: PMNode): string {
@@ -143,6 +143,23 @@ export function toMarkdown(doc: PMNode, meta: DocMeta): string {
   }
 
   return lines.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd() + '\n';
+}
+
+/** Serialize a selected range using the same Markdown rules as file export. */
+export function selectionToMarkdown(doc: PMNode, from: number, to: number): string {
+  const slice = doc.slice(from, to);
+  if (!slice.content.size) return '';
+  let content = slice.content;
+  if (content.firstChild?.isInline) {
+    content = Fragment.from(schema.nodes.paragraph.create(null, content));
+  }
+  try {
+    const selected = schema.nodes.doc.create(null, content);
+    selected.check();
+    return toMarkdown(selected, defaultMeta()).trim();
+  } catch {
+    return doc.textBetween(from, to, '\n', ' ');
+  }
 }
 
 export function toPlainText(doc: PMNode, meta: DocMeta): string {

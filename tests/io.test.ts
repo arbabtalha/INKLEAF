@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { docToHtml, htmlToDoc } from '../src/editor/html';
 import { EditorState, TextSelection, type Transaction } from 'prosemirror-state';
+import { EditorView } from 'prosemirror-view';
+import { buildInputRules } from '../src/editor/editor';
 import { isChecklistActive, toggleChecklist } from '../src/editor/transform';
 import { normalizeClipboardUrl, stripSourceFormatting } from '../src/editor/paste';
 import { collectAccessibilityIssues } from '../src/components/panes/AccessibilityPane';
@@ -8,7 +10,8 @@ import { sameDocumentOutsideComments } from '../src/editor/transactionAccess';
 import { schema } from '../src/editor/schema';
 import { defaultMeta } from '../src/editor/docMeta';
 import { buildDocx } from '../src/io/exportDocx';
-import { toMarkdown, toPlainText } from '../src/io/exportText';
+import { toMarkdown, toPlainText, selectionToMarkdown } from '../src/io/exportText';
+import { parseMarkdown } from '../src/io/markdown';
 import { importFile } from '../src/io/import';
 import { docJson, listDocs, loadDoc, makeId, saveDoc, saveVersion, listVersions } from '../src/lib/storage';
 
@@ -88,6 +91,23 @@ describe('document IO', () => {
     expect(text.doc.textContent).toContain('Second paragraph');
   });
 
+  it('parses and copies Markdown structure without allowing remote HTML or images', () => {
+    const parsed = parseMarkdown('# Title\n\nA **bold** word and a ~~removed~~ phrase.\n\n| Name | Status |\n| --- | --- |\n| Draft | Ready |\n\n- [x] Checked\n- [ ] Pending\n\n<script>alert(1)</script>\n\n![diagram](https://example.invalid/image.png)');
+    expect(parsed.doc.textContent).toContain('Title');
+    expect(parsed.doc.textContent).toContain('Draft');
+    expect(parsed.doc.textContent).toContain('Checked');
+    expect(parsed.doc.textContent).toContain('alert(1)');
+    expect(parsed.doc.textContent).toContain('image: diagram');
+    expect(parsed.warnings).toHaveLength(1);
+    expect(parsed.warnings[0]).toContain('2 unsupported Markdown elements');
+    const markdown = toMarkdown(parsed.doc, defaultMeta());
+    expect(markdown).toContain('| Name | Status |');
+    expect(markdown).toContain('- [x] Checked');
+
+    const selection = htmlToDoc('<p>Some <strong>important</strong> words.</p>');
+    expect(selectionToMarkdown(selection, 1, selection.content.size - 1)).toContain('**important**');
+  });
+
   it('stores documents and versions even without IndexedDB', async () => {
     const id = makeId();
     await saveDoc({
@@ -121,6 +141,59 @@ describe('document IO', () => {
     expect(toMarkdown(imported.doc, defaultMeta())).toContain('- [ ] Review the copy');
     expect(toPlainText(imported.doc, defaultMeta())).toContain('☑ Ship the draft');
     expect(docToHtml(imported.doc)).toContain('type="checkbox"');
+  });
+
+  it('gates Markdown typing rules and keeps the single-asterisk formats exclusive', () => {
+    let markdownTyping = false;
+    let autoFormatBold = false;
+    const view = new EditorView(document.createElement('div'), {
+      state: EditorState.create({
+        doc: schema.nodes.doc.create(null, [schema.nodes.paragraph.create()]),
+        plugins: [buildInputRules({ getMarkdownTyping: () => markdownTyping, getAutoFormatBold: () => autoFormatBold })],
+      }),
+    });
+    const type = (text: string) => {
+      for (const character of text) {
+        const { from, to } = view.state.selection;
+        let handled = false;
+        view.someProp('handleTextInput', (handler) => {
+          if (handler(view, from, to, character, () => view.state.tr.insertText(character, from, to))) {
+            handled = true;
+            return true;
+          }
+          return false;
+        });
+        if (!handled) view.dispatch(view.state.tr.insertText(character));
+      }
+    };
+
+    type('# ');
+    expect(view.state.doc.firstChild?.type.name).toBe('paragraph');
+    markdownTyping = true;
+    view.dispatch(view.state.tr.delete(1, view.state.doc.content.size - 1));
+    type('# ');
+    expect(view.state.doc.firstChild?.type.name).toBe('heading');
+    type('Heading');
+    view.destroy();
+
+    const formatView = new EditorView(document.createElement('div'), {
+      state: EditorState.create({
+        doc: schema.nodes.doc.create(null, [schema.nodes.paragraph.create()]),
+        plugins: [buildInputRules({ getMarkdownTyping: () => false, getAutoFormatBold: () => true })],
+      }),
+    });
+    for (const character of '*bold*') {
+      const { from, to } = formatView.state.selection;
+      let handled = false;
+      formatView.someProp('handleTextInput', (handler) => {
+        if (handler(formatView, from, to, character, () => formatView.state.tr.insertText(character, from, to))) { handled = true; return true; }
+        return false;
+      });
+      if (!handled) formatView.dispatch(formatView.state.tr.insertText(character));
+    }
+    expect(formatView.state.doc.textContent).toBe('bold');
+    expect(formatView.state.doc.firstChild?.firstChild?.marks.some((mark) => mark.type.name === 'strong')).toBe(true);
+    formatView.destroy();
   });
 
   it('wraps selected paragraphs in a checklist and toggles the list back', () => {

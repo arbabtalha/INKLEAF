@@ -14,7 +14,7 @@ import {
 import { dropCursor } from 'prosemirror-dropcursor';
 import { gapCursor } from 'prosemirror-gapcursor';
 import { columnResizing, goToNextCell, tableEditing } from 'prosemirror-tables';
-import { ellipsis, emDash, inputRules, smartQuotes, textblockTypeInputRule, wrappingInputRule } from 'prosemirror-inputrules';
+import { ellipsis, emDash, InputRule, inputRules, smartQuotes, wrappingInputRule } from 'prosemirror-inputrules';
 import { liftListItem, sinkListItem, splitListItem, wrapInList } from 'prosemirror-schema-list';
 import type { Node as PMNode } from 'prosemirror-model';
 import { schema } from './schema';
@@ -37,6 +37,8 @@ export interface EditorCallbacks {
   canApplyTransaction(before: PMNode, after: PMNode): boolean;
   canHistoryChange(): boolean;
   getPasteBehavior(): PasteBehavior;
+  getMarkdownTyping(): boolean;
+  getAutoFormatBold(): boolean;
   getPaginationConfig(): PaginationConfig;
 }
 
@@ -88,7 +90,20 @@ const shiftTab: Command = (state, dispatch, view) => {
   return changeIndent(-1)(state, dispatch, view);
 };
 
-export function buildInputRules() {
+export function buildInputRules(callbacks: Pick<EditorCallbacks, 'getMarkdownTyping' | 'getAutoFormatBold'>) {
+  const markRule = (expression: RegExp, name: 'strong' | 'em', enabled: () => boolean) =>
+    new InputRule(expression, (state, match, start, end) => {
+      if (!enabled() || !match[1]) return null;
+      return state.tr.replaceWith(start, end, schema.text(match[1], [schema.marks[name].create()]));
+    });
+  const markdownHeading = new InputRule(/^(#{1,6})\s$/, (state, match, start, end) => {
+    if (!callbacks.getMarkdownTyping()) return null;
+    const $start = state.doc.resolve(start);
+    const type = schema.nodes.heading;
+    if (!$start.node(-1).canReplaceWith($start.index(-1), $start.indexAfter(-1), type)) return null;
+    return state.tr.delete(start, end).setBlockType(start, start, type, { level: match[1].length });
+  });
+
   return inputRules({
     rules: [
       ...smartQuotes,
@@ -97,9 +112,21 @@ export function buildInputRules() {
       wrappingInputRule(/^\s*([-+*])\s$/, schema.nodes.bullet_list),
       wrappingInputRule(/^(\d+)\.\s$/, schema.nodes.ordered_list, (match) => ({ order: Number(match[1]) })),
       wrappingInputRule(/^\s*>\s$/, schema.nodes.blockquote),
-      textblockTypeInputRule(/^(#{1,3})\s$/, schema.nodes.heading, (match) => ({ level: match[1].length })),
-      textblockTypeInputRule(/^```$/, schema.nodes.code_block),
+      markdownHeading,
+      markRule(/\*\*([^*\n]+)\*\*$/, 'strong', callbacks.getMarkdownTyping),
+      markRule(/\*([^*\n]+)\*$/, 'em', callbacks.getMarkdownTyping),
+      markRule(/\*([^*\n]+)\*$/, 'strong', callbacks.getAutoFormatBold),
+      textblockTypeInputRuleFallback(),
     ],
+  });
+}
+
+function textblockTypeInputRuleFallback() {
+  return new InputRule(/^```$/, (state, _match, start, end) => {
+    const $start = state.doc.resolve(start);
+    const type = schema.nodes.code_block;
+    if (!$start.node(-1).canReplaceWith($start.index(-1), $start.indexAfter(-1), type)) return null;
+    return state.tr.delete(start, end).setBlockType(start, start, type);
   });
 }
 
@@ -153,7 +180,7 @@ export function createEditor(
 
   const plugins = [
     history({ depth: 500, newGroupDelay: 400 }),
-    buildInputRules(),
+    buildInputRules(callbacks),
     keymap(guardKeymap(keys, callbacks)),
     keymap(guardKeymap(baseKeymap, callbacks)),
     dropCursor({ color: '#0B6B63', width: 2 }),
