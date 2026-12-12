@@ -4,12 +4,14 @@ import { CommentsPane } from './CommentsPane';
 import { FindPane } from './FindPane';
 import { StylesPane } from './StylesPane';
 import { VersionsPane } from './VersionsPane';
+import { AccessibilityPane } from './AccessibilityPane';
 
 const TITLES = {
   comments: 'Comments',
   find: 'Find and replace',
   styles: 'Styles',
   history: 'Version history',
+  accessibility: 'Accessibility',
 } as const;
 
 export function RightPane() {
@@ -17,6 +19,8 @@ export function RightPane() {
   if (!ui.pane || ui.pane === 'outline') return null;
   const pane = ui.pane;
   const openComments = ui.meta.comments.filter((comment) => !comment.resolved).length;
+  const resolvedComments = ui.meta.comments.filter((comment) => comment.resolved).length;
+  const readOnly = ui.documentMode === 'viewing' || ui.viewMode === 'read';
 
   return (
     <aside className="side-pane" aria-label={TITLES[pane]}>
@@ -24,8 +28,20 @@ export function RightPane() {
         <span className="pane__title">{TITLES[pane]}</span>
         {pane === 'comments' ? <span className="pane__count">{openComments}</span> : null}
         <div className="pane__actions">
+          {pane === 'comments' && resolvedComments > 0 ? (
+            <button
+              type="button"
+              className="icon-btn icon-btn--sm"
+              onClick={() => api.deleteResolvedComments()}
+              title={readOnly ? 'Read-only mode' : `Delete ${resolvedComments} resolved comment${resolvedComments === 1 ? '' : 's'} (Undo restores them)`}
+              aria-label="Delete resolved comments"
+              disabled={readOnly}
+            >
+              <Icon name="trash" size={13} />
+            </button>
+          ) : null}
           {pane === 'comments' ? (
-            <button type="button" className="icon-btn icon-btn--sm" onClick={() => run('review.newComment')} title="New comment" aria-label="New comment">
+            <button type="button" className="icon-btn icon-btn--sm" onClick={() => run('review.newComment')} title={readOnly ? 'Read-only mode' : 'New comment'} aria-label="New comment" disabled={readOnly}>
               <Icon name="plus-lg" size={13} />
             </button>
           ) : null}
@@ -53,6 +69,7 @@ export function RightPane() {
         {pane === 'find' ? <FindPane /> : null}
         {pane === 'styles' ? <StylesPane /> : null}
         {pane === 'history' ? <VersionsPane /> : null}
+        {pane === 'accessibility' ? <AccessibilityPane /> : null}
       </div>
     </aside>
   );

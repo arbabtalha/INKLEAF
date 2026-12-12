@@ -4,6 +4,7 @@ import { Icon } from '../ui/Icon';
 
 export function VersionsPane() {
   const { ui, api } = useApp();
+  const writable = ui.documentMode === 'editing' && ui.viewMode !== 'read';
   useEffect(() => {
     void api.loadVersions();
     // Reload when the open document changes; api is intentionally not a dep.
@@ -49,6 +50,7 @@ export function VersionsPane() {
                   className="icon-btn icon-btn--sm"
                   title="Restore this version"
                   aria-label="Restore this version"
+                  disabled={!writable}
                   onClick={() => void api.restoreVersion(version.id)}
                 >
                   <Icon name="arrow-counterclockwise" size={13} />
@@ -58,6 +60,7 @@ export function VersionsPane() {
                   className="icon-btn icon-btn--sm"
                   title="Delete this version"
                   aria-label="Delete this version"
+                  disabled={!writable}
                   onClick={() => void api.deleteVersion(version.id)}
                 >
                   <Icon name="trash" size={13} />

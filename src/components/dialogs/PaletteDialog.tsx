@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { COMMANDS } from '../../commands';
+import { commandAllowedInMode } from '../../commands/access';
 import { useApp } from '../AppContext';
 import { Icon } from '../ui/Icon';
 
@@ -53,6 +54,10 @@ export function PaletteDialog() {
   const activate = (commandIndex: number) => {
     const command = results[commandIndex];
     if (!command) return;
+    if (!commandAllowedInMode(command.id, ui.documentMode, ui.viewMode)) {
+      api.notify('Switch to Editing mode to change document content.', 'neutral');
+      return;
+    }
     if (command.isEnabled && state && !command.isEnabled(state, ui)) {
       api.notify(`${command.label} is not available here.`, 'neutral');
       return;
@@ -101,7 +106,7 @@ export function PaletteDialog() {
               <div className="palette__empty">No command matches “{query}”.</div>
             ) : (
               results.map((command, itemIndex) => {
-                const enabled = !command.isEnabled || !state || command.isEnabled(state, ui);
+                const enabled = commandAllowedInMode(command.id, ui.documentMode, ui.viewMode) && (!command.isEnabled || !state || command.isEnabled(state, ui));
                 return (
                   <button
                     type="button"

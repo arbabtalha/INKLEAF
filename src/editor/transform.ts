@@ -370,6 +370,73 @@ export function toggleList(kind: 'bullet_list' | 'ordered_list'): Command {
   };
 }
 
+function selectedList(state: EditorState): { node: PMNode; pos: number } | null {
+  const { $from } = state.selection;
+  for (let depth = $from.depth; depth > 0; depth -= 1) {
+    const node = $from.node(depth);
+    if (LISTS.has(node.type.name)) return { node, pos: $from.before(depth) };
+  }
+  return null;
+}
+
+function setListChecklist(tr: Transaction, listPos: number, enabled: boolean): void {
+  const list = tr.doc.nodeAt(listPos);
+  if (!list || !LISTS.has(list.type.name)) return;
+  const type = schema.nodes.bullet_list;
+  tr.setNodeMarkup(listPos, type, { tight: Boolean(list.attrs.tight), checklist: enabled });
+
+  let itemPos = listPos + 1;
+  list.forEach((item) => {
+    if (item.type.name === 'list_item') {
+      const checked = enabled ? false : null;
+      if (item.attrs.checked !== checked) {
+        tr.setNodeMarkup(itemPos, undefined, { ...item.attrs, checked });
+      }
+    }
+    itemPos += item.nodeSize;
+  });
+}
+
+export function isChecklistActive(state: EditorState): boolean {
+  return selectedList(state)?.node.attrs.checklist === true;
+}
+
+/** Wrap the current paragraphs in a checklist, or toggle the current list back to bullets. */
+export function toggleChecklist(): Command {
+  return (state, dispatch) => {
+    const current = selectedList(state);
+    if (current) {
+      if (!dispatch) return true;
+      const tr = state.tr;
+      setListChecklist(tr, current.pos, current.node.attrs.checklist !== true);
+      if (!tr.docChanged) return false;
+      dispatch(tr.scrollIntoView());
+      return true;
+    }
+
+    if (!dispatch) return wrapInList(schema.nodes.bullet_list)(state);
+    const captured: { transaction?: Transaction } = {};
+    const wrapped = wrapInList(schema.nodes.bullet_list)(state, (tr) => {
+      captured.transaction = tr;
+    });
+    const tr = captured.transaction;
+    if (!wrapped || !tr) return wrapped;
+
+    const { $from } = tr.selection;
+    let listPos = -1;
+    for (let depth = $from.depth; depth > 0; depth -= 1) {
+      if ($from.node(depth).type.name === 'bullet_list') {
+        listPos = $from.before(depth);
+        break;
+      }
+    }
+    if (listPos < 0) return false;
+    setListChecklist(tr, listPos, true);
+    dispatch(tr.scrollIntoView());
+    return true;
+  };
+}
+
 export function liftCurrentList(): Command {
   return (state, dispatch) => {
     const { $from, $to } = state.selection;

@@ -25,9 +25,14 @@ export type DialogId =
   | 'recent'
   | 'date-time';
 
-export type PaneId = 'outline' | 'comments' | 'find' | 'styles' | 'history';
+export type PaneId = 'outline' | 'comments' | 'find' | 'styles' | 'history' | 'accessibility';
 
 export type ViewMode = 'print' | 'web' | 'read';
+
+/** Editing changes the text; Reviewing is comment-only; Viewing is read-only. */
+export type DocumentMode = 'editing' | 'reviewing' | 'viewing';
+
+export type PasteBehavior = 'keep-source' | 'merge' | 'text-only';
 
 export type ExportFormat = 'docx' | 'pdf' | 'html' | 'txt' | 'markdown' | 'inkleaf';
 
@@ -49,6 +54,8 @@ export interface UIState {
   meta: DocMeta;
   theme: ThemeMode;
   viewMode: ViewMode;
+  documentMode: DocumentMode;
+  pasteBehavior: PasteBehavior;
   zoom: number;
   ruler: boolean;
   ribbonMode: RibbonMode;
@@ -87,6 +94,8 @@ export interface AppApi {
   togglePane(id: PaneId): void;
   setPane(id: PaneId | null): void;
   setViewMode(mode: ViewMode): void;
+  setDocumentMode(mode: DocumentMode): void;
+  setPasteBehavior(behavior: PasteBehavior): void;
   setTheme(theme: ThemeMode): void;
   setZoom(zoom: number | 'fit'): void;
   setRibbonMode(mode: RibbonMode): void;
@@ -119,6 +128,7 @@ export interface AppApi {
   replyComment(id: string, body: string): void;
   resolveComment(id: string, resolved: boolean): void;
   deleteComment(id: string): void;
+  deleteResolvedComments(): void;
   selectComment(id: string): void;
   insertEndnote(text: string): void;
   updateEndnote(id: number, text: string): void;

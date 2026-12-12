@@ -28,6 +28,7 @@ const RENDERED_CONTROLS = new Set([
   'orientation',
   'page-color',
   'language',
+  'paste-behavior',
   'ribbon-mode',
 ]);
 

@@ -8,6 +8,7 @@ import { applyStyle, applyTextStyle, blockAttrs, blockAtSelection, markAttr, set
 import { FONT_FAMILIES, FONT_SIZES, FONT_STACKS } from '../../editor/schema';
 import { MARGIN_PRESETS, PAGE_SIZES, type PageSizeId } from '../../editor/geometry';
 import type { DocLanguage } from '../../editor/docMeta';
+import type { PasteBehavior } from '../../app/types';
 
 export function styleAtSelection(view: ReturnType<typeof useApp>['view']): StyleId {
   if (!view) return 'normal';
@@ -44,14 +45,27 @@ export const STYLE_OPTIONS: { id: StyleId; label: string }[] = [
 ];
 
 function useCommandRunner() {
-  const { view, run, api } = useApp();
+  const { ui, view, run, api } = useApp();
+  const writable = ui.documentMode === 'editing' && ui.viewMode !== 'read';
+  const blocked = () => api.notify('Switch to Editing mode to change document content.', 'neutral');
   return {
     run,
+    writable,
     apply: (command: Parameters<typeof applyTransaction>[1]) => {
+      if (!writable) {
+        blocked();
+        return false;
+      }
       if (view) return applyTransaction(view, command);
       return false;
     },
-    updateMeta: api.updateMeta,
+    updateMeta: (patch: Parameters<typeof api.updateMeta>[0]) => {
+      if (!writable) {
+        blocked();
+        return;
+      }
+      api.updateMeta(patch);
+    },
   };
 }
 
@@ -94,8 +108,8 @@ function ComboMenu({
 }
 
 export function RibbonControl({ id }: { id: RibbonControlId }) {
-  const { ui, view, run } = useApp();
-  const { apply, updateMeta } = useCommandRunner();
+  const { ui, view, run, api } = useApp();
+  const { apply, updateMeta, writable } = useCommandRunner();
   const state = view?.state ?? null;
 
   switch (id) {
@@ -109,7 +123,7 @@ export function RibbonControl({ id }: { id: RibbonControlId }) {
           title="Font family"
           value={current}
           onChange={(event) => apply(applyTextStyle({ fontFamily: event.target.value === 'Calibri' ? null : event.target.value }))}
-          disabled={!view}
+          disabled={!view || !writable}
         >
           {families.map((family) => (
             <option key={family} value={family} style={{ fontFamily: FONT_STACKS[family] }}>
@@ -129,7 +143,7 @@ export function RibbonControl({ id }: { id: RibbonControlId }) {
           title="Font size"
           value={String(raw)}
           onChange={(event) => apply(applyTextStyle({ fontSize: Number(event.target.value) }))}
-          disabled={!view}
+          disabled={!view || !writable}
         >
           {sizes.map((size) => (
             <option key={size} value={size}>
@@ -147,6 +161,7 @@ export function RibbonControl({ id }: { id: RibbonControlId }) {
           value={state ? (markAttr(state, 'textStyle', 'color') as string | null) : null}
           onChange={(color) => apply(applyTextStyle({ color }))}
           noneLabel="Automatic"
+          disabled={!writable}
         />
       );
     case 'highlight':
@@ -158,6 +173,7 @@ export function RibbonControl({ id }: { id: RibbonControlId }) {
           value={state ? (markAttr(state, 'highlight', 'color') as string | null) : null}
           onChange={(color) => apply(setHighlight(color))}
           noneLabel="No highlight"
+          disabled={!writable}
         />
       );
     case 'shading': {
@@ -170,6 +186,7 @@ export function RibbonControl({ id }: { id: RibbonControlId }) {
           value={value}
           onChange={(color) => apply(setParagraphShading(color))}
           noneLabel="No shading"
+          disabled={!writable}
         />
       );
     }
@@ -218,7 +235,7 @@ export function RibbonControl({ id }: { id: RibbonControlId }) {
           title="Paragraph style"
           value={style}
           onChange={(event) => apply(applyStyle(event.target.value as StyleId))}
-          disabled={!view}
+          disabled={!view || !writable}
         >
           {STYLE_OPTIONS.map((option) => (
             <option key={option.id} value={option.id}>
@@ -226,6 +243,33 @@ export function RibbonControl({ id }: { id: RibbonControlId }) {
             </option>
           ))}
         </select>
+      );
+    }
+    case 'paste-behavior': {
+      const labels: Record<PasteBehavior, string> = {
+        'keep-source': 'Keep source',
+        merge: 'Merge formatting',
+        'text-only': 'Text only',
+      };
+      return (
+        <ComboMenu
+          label="Default paste behavior"
+          icon="clipboard-check"
+          text={labels[ui.pasteBehavior]}
+          items={(
+            [
+              ['keep-source', 'Keep source formatting'],
+              ['merge', 'Merge with destination formatting'],
+              ['text-only', 'Keep text only'],
+            ] as [PasteBehavior, string][]
+          ).map(([behavior, label]) => ({
+            id: behavior,
+            label,
+            checked: ui.pasteBehavior === behavior,
+            onSelect: () => api.setPasteBehavior(behavior),
+          }))}
+          width={270}
+        />
       );
     }
     case 'sort':
@@ -310,6 +354,7 @@ export function RibbonControl({ id }: { id: RibbonControlId }) {
           value={ui.meta.pageColor}
           onChange={(color) => updateMeta({ pageColor: color })}
           noneLabel="No colour"
+          disabled={!writable}
         />
       );
     case 'language': {

@@ -1,4 +1,5 @@
 import { getCommand } from '../../commands';
+import { commandAllowedInMode } from '../../commands/access';
 import { useApp } from '../AppContext';
 import { Icon } from '../ui/Icon';
 
@@ -16,8 +17,9 @@ export function CommandButton({ id, large, className, showLabel }: CommandButton
 
   const state = view?.state;
   const active = command.isActive && state ? command.isActive(state, ui) : false;
-  const enabled = command.isEnabled && state ? command.isEnabled(state, ui) : true;
-  const tooltip = [command.label, command.shortcut ? `(${command.shortcut})` : null, command.hint].filter(Boolean).join(' ');
+  const modeAllowed = commandAllowedInMode(command.id, ui.documentMode, ui.viewMode);
+  const enabled = modeAllowed && (command.isEnabled && state ? command.isEnabled(state, ui) : true);
+  const tooltip = [command.label, command.shortcut ? `(${command.shortcut})` : null, command.hint, !modeAllowed ? 'Switch to Editing mode to change document content.' : null].filter(Boolean).join(' ');
 
   return (
     <button

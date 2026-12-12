@@ -12,7 +12,8 @@ import {
 } from '../../editor/plugins/find';
 
 export function FindPane() {
-  const { view, revision, api } = useApp();
+  const { ui, view, revision, api } = useApp();
+  const writable = ui.documentMode === 'editing' && ui.viewMode !== 'read';
   const inputRef = useRef<HTMLInputElement>(null);
   const live = view ? getFindState(view) : null;
   const [query, setQuery] = useState('');
@@ -110,7 +111,7 @@ export function FindPane() {
           type="button"
           className="btn btn--outline btn--sm"
           onClick={() => view && replaceActiveMatch(view, replacement)}
-          disabled={!matches.length || active < 0}
+          disabled={!writable || !matches.length || active < 0}
           title="Replace the highlighted match"
         >
           Replace
@@ -123,7 +124,7 @@ export function FindPane() {
             const count = replaceAllMatches(view, replacement);
             api.notify(count ? `Replaced ${count} ${count === 1 ? 'match' : 'matches'}.` : 'Nothing to replace.', count ? 'success' : 'neutral');
           }}
-          disabled={!matches.length}
+          disabled={!writable || !matches.length}
           title="Replace every match"
         >
           Replace all

@@ -41,7 +41,11 @@ export function hasToc(doc: PMNode): boolean {
 }
 
 export function isEmptyDocument(doc: PMNode): boolean {
-  return doc.childCount === 1 && doc.firstChild?.type.name === 'paragraph' && doc.firstChild.content.size === 0;
+  const body: PMNode[] = [];
+  doc.forEach((node) => {
+    if (node.type.name !== 'comment_state') body.push(node);
+  });
+  return body.length === 1 && body[0].type.name === 'paragraph' && body[0].content.size === 0;
 }
 
 function slugify(text: string, index: number): string {

@@ -18,6 +18,12 @@ export const reviewCommands: CommandDef[] = [
     ui.togglePane('comments'),
   ),
   uiCommand(
+    'review.deleteResolvedComments',
+    'Delete resolved comments',
+    { tab: TAB, group: 'Comments', icon: 'trash', tier: 'P1', hint: 'Delete all resolved threads. Undo restores them in one step.', isEnabled: (_state, ui) => ui.meta.comments.some((comment) => comment.resolved) },
+    (ui) => ui.deleteResolvedComments(),
+  ),
+  uiCommand(
     'review.readAloud',
     'Read aloud',
     {

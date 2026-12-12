@@ -51,6 +51,12 @@ export const viewCommands: CommandDef[] = [
     { tab: TAB, group: 'Show', icon: 'layout-text-sidebar', tier: 'P1', kind: 'toggle', isActive: (_s, ui) => ui.pane === 'styles' },
     (ui) => ui.togglePane('styles'),
   ),
+  uiCommand(
+    'view.accessibilityPane',
+    'Accessibility review',
+    { tab: TAB, group: 'Show', icon: 'universal-access', tier: 'P1', kind: 'toggle', isActive: (_s, ui) => ui.pane === 'accessibility' },
+    (ui) => ui.togglePane('accessibility'),
+  ),
   uiCommand('view.zoomIn', 'Zoom in', { tab: TAB, group: 'Zoom', icon: 'zoom-in', shortcut: 'Ctrl++', tier: 'P0' }, zoom(1)),
   uiCommand('view.zoomOut', 'Zoom out', { tab: TAB, group: 'Zoom', icon: 'zoom-out', shortcut: 'Ctrl+−', tier: 'P0' }, zoom(-1)),
   uiCommand('view.zoom100', 'Zoom 100%', { tab: TAB, group: 'Zoom', icon: 'fullscreen', tier: 'P0' }, (ui) => ui.setZoom(1)),

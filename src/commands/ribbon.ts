@@ -15,6 +15,7 @@ export type RibbonControlId =
   | 'page-color'
   | 'language'
   | 'sort'
+  | 'paste-behavior'
   | 'ribbon-mode';
 
 export type RibbonItem =
@@ -45,7 +46,7 @@ export const HOME_TAB: RibbonTab = {
     {
       id: 'clipboard',
       label: 'Clipboard',
-      rows: [[cmd('edit.paste', 'large'), cmd('edit.cut'), cmd('edit.copy')], [cmd('edit.formatPainter')]],
+      rows: [[cmd('edit.paste', 'large'), cmd('edit.cut'), cmd('edit.copy')], [cmd('edit.formatPainter'), control('paste-behavior')]],
     },
     {
       id: 'font',
@@ -60,7 +61,7 @@ export const HOME_TAB: RibbonTab = {
       id: 'paragraph',
       label: 'Paragraph',
       rows: [
-        [cmd('para.bullets'), cmd('para.numbering'), cmd('para.alignLeft'), cmd('para.alignCenter'), cmd('para.alignRight'), cmd('para.alignJustify')],
+        [cmd('para.bullets'), cmd('para.numbering'), cmd('para.checklist'), cmd('para.alignLeft'), cmd('para.alignCenter'), cmd('para.alignRight'), cmd('para.alignJustify')],
         [control('line-spacing'), cmd('para.indentMore'), cmd('para.indentLess'), control('shading'), cmd('para.border'), cmd('para.showMarks')],
         [cmd('para.ltr'), cmd('para.rtl'), control('sort')],
       ],
@@ -135,7 +136,7 @@ export const REVIEW_TAB: RibbonTab = {
   id: 'review',
   label: 'Review',
   groups: [
-    { id: 'comments', label: 'Comments', rows: [[cmd('review.newComment'), cmd('review.commentsPane')]] },
+    { id: 'comments', label: 'Comments', rows: [[cmd('review.newComment'), cmd('review.commentsPane')], [cmd('review.deleteResolvedComments')]] },
     { id: 'speech', label: 'Speech', rows: [[cmd('review.readAloud')]] },
     { id: 'proofing', label: 'Proofing', rows: [[cmd('review.spellcheck'), cmd('review.wordCount')]] },
     { id: 'language', label: 'Language', rows: [[control('language')]] },
@@ -159,7 +160,7 @@ export const VIEW_TAB: RibbonTab = {
       label: 'Show',
       rows: [
         [cmd('view.outlinePane'), cmd('view.rulerToggle')],
-        [cmd('view.stylesPane'), cmd('view.history')],
+        [cmd('view.stylesPane'), cmd('view.accessibilityPane'), cmd('view.history')],
       ],
     },
     {
@@ -260,6 +261,8 @@ export function labelForControl(id: RibbonControlId): string {
       return 'Language';
     case 'sort':
       return 'Sort';
+    case 'paste-behavior':
+      return 'Default paste behavior';
     case 'ribbon-mode':
       return 'Ribbon density';
     default:
