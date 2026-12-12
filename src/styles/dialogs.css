@@ -2,13 +2,15 @@
   position: fixed;
   inset: 0;
   z-index: 150;
-  background: rgb(9 18 17 / 38%);
+  background: rgb(9 18 17 / 42%);
+  -webkit-backdrop-filter: blur(3px) saturate(1.04);
+  backdrop-filter: blur(3px) saturate(1.04);
   display: flex;
   align-items: flex-start;
   justify-content: center;
   padding: 7vh 20px 40px;
   overflow-y: auto;
-  animation: fade-in 100ms var(--ease);
+  animation: fade-in 220ms var(--ease) both;
 }
 
 [data-theme='dark'] .dialog-backdrop {
@@ -21,19 +23,32 @@
   border-radius: var(--r-3);
   box-shadow: var(--dialog-shadow);
   max-width: calc(100vw - 40px);
-  animation: dialog-in 160ms var(--ease);
+  animation: dialog-in 300ms var(--ease-pop) both;
   outline: none;
+  transform-origin: center top;
 }
 
 @keyframes dialog-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px) scale(0.995);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
+  from { opacity: 0; transform: translateY(12px) scale(.975); filter: blur(4px); }
+  72% { opacity: 1; transform: translateY(-1px) scale(1.002); filter: blur(0); }
+  to { opacity: 1; transform: translateY(0) scale(1); filter: none; }
+}
+
+.dialog-backdrop.is-closing {
+  pointer-events: none;
+  animation: dialog-backdrop-out 180ms ease both;
+}
+
+.dialog.is-closing {
+  animation: dialog-out 180ms cubic-bezier(.4, 0, 1, 1) both;
+}
+
+@keyframes dialog-backdrop-out {
+  to { opacity: 0; backdrop-filter: blur(0); }
+}
+
+@keyframes dialog-out {
+  to { opacity: 0; transform: translateY(7px) scale(.985); filter: blur(2px); }
 }
 
 .dialog__head {
@@ -47,6 +62,49 @@
 .dialog__head > div {
   flex: 1;
   min-width: 0;
+}
+
+.dialog__close {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  border: 1px solid var(--line-soft);
+  border-radius: 50%;
+  background: var(--chrome);
+  transform-origin: center;
+  transition: color var(--dur-control) var(--ease), background-color var(--dur-control) var(--ease), border-color var(--dur-control) var(--ease), transform 260ms var(--ease-pop), box-shadow var(--dur-control) var(--ease);
+}
+
+.dialog__close::before {
+  position: absolute;
+  inset: -4px;
+  border: 1px solid color-mix(in srgb, var(--accent) 44%, transparent);
+  border-radius: inherit;
+  content: '';
+  opacity: 0;
+  transform: scale(.82);
+  transition: opacity var(--dur-control) var(--ease), transform 260ms var(--ease-pop);
+  pointer-events: none;
+}
+
+.dialog__close:hover {
+  color: var(--accent);
+  background: var(--accent-tint);
+  border-color: var(--accent);
+  transform: rotate(90deg) scale(1.04);
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--accent) 15%, transparent);
+}
+
+.dialog__close:hover::before,
+.dialog__close:focus-visible::before {
+  opacity: .75;
+  transform: scale(1);
+}
+
+.dialog__close:active:not(:disabled) {
+  transform: rotate(45deg) scale(.92);
+  background: var(--accent-tint-strong);
+  box-shadow: inset 0 1px 2px rgb(20 32 31 / 14%);
 }
 
 .dialog__eyebrow {
@@ -786,6 +844,13 @@ textarea.field {
 .format-option__sample {
   font-size: var(--fs-12);
   color: var(--ink-muted);
+}
+
+@media (pointer: coarse) {
+  .dialog__close {
+    width: 44px;
+    height: 44px;
+  }
 }
 
 @media (max-width: 640px) {

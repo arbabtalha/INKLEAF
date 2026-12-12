@@ -111,7 +111,7 @@ export interface AppApi {
   save(): Promise<void>;
   saveVersion(): Promise<void>;
   saveCopy(): Promise<void>;
-  newDocument(templateId?: string): void;
+  newDocument(templateId?: string, requestedName?: string | null, autoName?: boolean): void;
   openPicker(): void;
   openFile(file: File): Promise<void>;
   openRecent(id: string): Promise<void>;

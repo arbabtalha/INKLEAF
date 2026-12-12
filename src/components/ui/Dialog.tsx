@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './Icon';
 
@@ -18,8 +18,28 @@ export function Dialog({ title, description, onClose, children, footer, width = 
   const surface = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const descriptionId = useId();
+  const [closing, setClosing] = useState(false);
+  const closeTimer = useRef<number | null>(null);
+  const closeStarted = useRef(false);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  const requestCloseRef = useRef<() => void>(() => undefined);
+
+  const requestClose = useCallback(() => {
+    if (closeStarted.current) return;
+    closeStarted.current = true;
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    if (reduced) {
+      closeRef.current();
+      return;
+    }
+    setClosing(true);
+    closeTimer.current = window.setTimeout(() => {
+      closeTimer.current = null;
+      closeRef.current();
+    }, 200);
+  }, []);
+  requestCloseRef.current = requestClose;
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -31,7 +51,7 @@ export function Dialog({ title, description, onClose, children, footer, width = 
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
-        closeRef.current();
+        requestCloseRef.current();
         return;
       }
       if (event.key !== 'Tab' || !node) return;
@@ -50,6 +70,7 @@ export function Dialog({ title, description, onClose, children, footer, width = 
     document.addEventListener('keydown', onKey, true);
     return () => {
       document.removeEventListener('keydown', onKey, true);
+      if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
       previous?.focus?.({ preventScroll: true });
     };
     // Mount once: the shell re-renders on every autosave tick and must not
@@ -58,9 +79,9 @@ export function Dialog({ title, description, onClose, children, footer, width = 
   }, []);
 
   return createPortal(
-    <div className="dialog-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+    <div className={`dialog-backdrop${closing ? ' is-closing' : ''}`} onMouseDown={(event) => event.target === event.currentTarget && requestClose()}>
       <div
-        className="dialog"
+        className={`dialog${closing ? ' is-closing' : ''}`}
         style={{ width }}
         role="dialog"
         aria-modal="true"
@@ -81,7 +102,7 @@ export function Dialog({ title, description, onClose, children, footer, width = 
               </p>
             ) : null}
           </div>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close dialog">
+          <button type="button" className="icon-btn dialog__close" onClick={requestClose} aria-label="Close dialog">
             <Icon name="x-lg" />
           </button>
         </header>

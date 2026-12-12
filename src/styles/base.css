@@ -44,6 +44,22 @@ button {
   background: none;
   padding: 0;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:not(:disabled) {
+  transition-property: color, background, background-color, border-color, box-shadow, transform, filter, opacity;
+  transition-duration: var(--dur-control);
+  transition-timing-function: var(--ease);
+}
+
+:where(button:not(:disabled):hover) {
+  filter: brightness(1.035);
+}
+
+:where(button:not(:disabled):active) {
+  transform: scale(.985);
+  filter: brightness(.98);
 }
 
 button:disabled {
@@ -59,6 +75,12 @@ svg {
 }
 
 :focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+  border-radius: var(--r-1);
+}
+
+button:not(:disabled):focus-visible {
   outline: none;
   box-shadow: var(--focus);
   border-radius: var(--r-1);
@@ -120,37 +142,64 @@ svg {
   color: var(--ink);
   white-space: nowrap;
   transition:
-    background var(--dur) var(--ease),
-    border-color var(--dur) var(--ease),
-    color var(--dur) var(--ease);
+    background var(--dur-control) var(--ease),
+    border-color var(--dur-control) var(--ease),
+    color var(--dur-control) var(--ease),
+    transform var(--dur-press) var(--ease),
+    box-shadow var(--dur-control) var(--ease),
+    filter var(--dur-control) var(--ease);
 }
 
 .btn:hover {
   background: var(--accent-tint);
   color: var(--accent-hover);
+  transform: translateY(-1px);
+  box-shadow: 0 2px 6px rgb(20 32 31 / 9%);
 }
 
 .btn:active {
-  transform: translateY(1px);
+  transform: translateY(1px) scale(.985);
+  box-shadow: inset 0 1px 2px rgb(20 32 31 / 11%);
 }
 
 .btn:disabled {
   opacity: 0.45;
   transform: none;
+  box-shadow: none;
   background: transparent;
   color: var(--ink-muted);
 }
 
 .btn--primary {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   background: var(--accent);
   color: var(--accent-on);
   border-color: var(--accent);
+  box-shadow: 0 1px 2px rgb(20 32 31 / 12%);
+}
+
+.btn--primary::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -35% -40%;
+  background: linear-gradient(105deg, transparent 38%, rgb(255 255 255 / 23%) 49%, transparent 60%);
+  transform: translateX(-72%) rotate(-4deg);
+  transition: transform 680ms var(--ease-pop);
+  pointer-events: none;
+}
+
+.btn--primary:hover::before {
+  transform: translateX(72%) rotate(-4deg);
 }
 
 .btn--primary:hover {
   background: var(--accent-hover);
   border-color: var(--accent-hover);
   color: var(--accent-on);
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--accent) 23%, transparent);
 }
 
 .btn--outline {

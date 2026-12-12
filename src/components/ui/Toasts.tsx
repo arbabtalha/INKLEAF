@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Icon } from './Icon';
 import type { Tone } from '../../app/types';
 
@@ -16,16 +16,33 @@ const ICONS: Record<Tone, string> = {
 };
 
 function Toast({ toast, onDismiss }: { toast: ToastItem; onDismiss: (id: number) => void }) {
+  const [leaving, setLeaving] = useState(false);
+  const dismissTimer = useRef<number | null>(null);
+  const duration = toast.tone === 'error' ? 7000 : 4200;
+
+  const dismiss = useCallback(() => {
+    if (dismissTimer.current !== null) return;
+    setLeaving(true);
+    dismissTimer.current = window.setTimeout(() => onDismiss(toast.id), 240);
+  }, [onDismiss, toast.id]);
+
   useEffect(() => {
-    const timer = window.setTimeout(() => onDismiss(toast.id), toast.tone === 'error' ? 7000 : 4200);
-    return () => window.clearTimeout(timer);
-  }, [toast.id, toast.tone, onDismiss]);
+    const lifetimeTimer = window.setTimeout(dismiss, duration);
+    return () => {
+      window.clearTimeout(lifetimeTimer);
+      if (dismissTimer.current !== null) window.clearTimeout(dismissTimer.current);
+    };
+  }, [dismiss, duration]);
 
   return (
-    <div className={`toast toast--${toast.tone}`} role={toast.tone === 'error' ? 'alert' : 'status'}>
-      <Icon name={ICONS[toast.tone]} size={15} />
+    <div
+      className={`toast toast--${toast.tone}${leaving ? ' is-leaving' : ''}`}
+      style={{ '--toast-duration': `${duration}ms` } as CSSProperties}
+      role={toast.tone === 'error' ? 'alert' : 'status'}
+    >
+      <Icon name={ICONS[toast.tone]} size={16} />
       <span className="toast__text">{toast.message}</span>
-      <button type="button" className="toast__close" onClick={() => onDismiss(toast.id)} aria-label="Dismiss message">
+      <button type="button" className="toast__close" onClick={dismiss} aria-label="Dismiss message">
         <Icon name="x-lg" size={12} />
       </button>
     </div>
