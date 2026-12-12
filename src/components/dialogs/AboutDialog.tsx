@@ -1,6 +1,7 @@
 import { Dialog } from '../ui/Dialog';
 import { useApp } from '../AppContext';
 import mark from '../../assets/brand/mark.svg?raw';
+import packageJson from '../../../package.json';
 
 export function AboutDialog() {
   const { api } = useApp();
@@ -19,7 +20,7 @@ export function AboutDialog() {
         <span className="about-mark" dangerouslySetInnerHTML={{ __html: mark }} />
         <div>
           <div className="about-name">INKLEAF</div>
-          <div className="about-tag">A quiet word processor that stays on your device · Version 1.0</div>
+          <div className="about-tag">A quiet word processor that stays on your device · Version {packageJson.version}</div>
         </div>
       </div>
       <div className="about-body">
