@@ -1,8 +1,9 @@
 import type { Node as PMNode } from 'prosemirror-model';
 import mammoth from 'mammoth/mammoth.browser';
 import { htmlToDoc } from '../editor/html';
-import { defaultMeta, type DocMeta } from '../editor/docMeta';
+import { defaultMeta, normalizeDocMeta, type DocMeta } from '../editor/docMeta';
 import { schema } from '../editor/schema';
+import { sanitizeDocumentJSON } from '../editor/safeDocument';
 import { parseMarkdown } from './markdown';
 
 export interface ImportResult {
@@ -75,13 +76,15 @@ export async function importFile(file: File): Promise<ImportResult> {
 
   if (extension === 'inkleaf' || extension === 'json') {
     const text = await file.text();
-    const parsed = JSON.parse(text) as { format?: string; name?: string; doc?: unknown; meta?: DocMeta };
+    const parsed = JSON.parse(text) as { format?: string; name?: string; doc?: unknown; meta?: unknown };
     if (parsed.format !== 'inkleaf' || !parsed.doc) throw new Error('That JSON file is not an INKLEAF document.');
+    sanitizeDocumentJSON(parsed.doc);
     const doc = schema.nodeFromJSON(parsed.doc);
+    doc.check();
     return {
       doc,
-      meta: { ...defaultMeta(), ...(parsed.meta ?? {}) },
-      name: parsed.name || name,
+      meta: normalizeDocMeta(parsed.meta),
+      name: typeof parsed.name === 'string' ? parsed.name.slice(0, 160) || name : name,
       warnings,
     };
   }

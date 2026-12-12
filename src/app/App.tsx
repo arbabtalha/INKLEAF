@@ -20,7 +20,7 @@ import { ToastStack, type ToastItem } from '../components/ui/Toasts';
 import { getCommand } from '../commands';
 import { commandAllowedInMode } from '../commands/access';
 import type { TabId } from './types';
-import { defaultMeta, nextCommentId, type CommentThread, type DocLanguage, type DocMeta } from '../editor/docMeta';
+import { defaultMeta, nextCommentId, normalizeDocMeta, type CommentThread, type DocLanguage, type DocMeta } from '../editor/docMeta';
 import { geometryFor } from '../editor/geometry';
 import { schema } from '../editor/schema';
 import { templateById, welcomeDocument } from '../editor/templates';
@@ -54,6 +54,8 @@ import { importFile } from '../io/import';
 import { printDocument as printMeasured } from '../io/print';
 import { applyMarks, hasToc, headingsOf, insertToc, isEmptyDocument, replaceToc, currentTopLevelInsertPos } from './docUtils';
 import { normalizeClipboardUrl, stripSourceFormatting } from '../editor/paste';
+import { isSafeHyperlink } from '../editor/safeUrl';
+import { isSafeEmbeddedImageSource, sanitizeDocumentJSON } from '../editor/safeDocument';
 import { sameDocumentOutsideComments } from '../editor/transactionAccess';
 import { Icon } from '../components/ui/Icon';
 import mark from '../assets/brand/mark.svg?raw';
@@ -400,10 +402,12 @@ export default function App() {
         if (warning) notify(warning, 'info');
         if (stored) {
           try {
+            sanitizeDocumentJSON(stored.doc);
             const parsedDoc = PMNode.fromJSON(schema, stored.doc as never);
             parsedDoc.check();
-            const doc = docWithCommentThreads(parsedDoc, stored.meta);
-            const meta = metaWithDocumentThreads(doc, stored.meta);
+            const storedMeta = normalizeDocMeta(stored.meta);
+            const doc = docWithCommentThreads(parsedDoc, storedMeta);
+            const meta = metaWithDocumentThreads(doc, storedMeta);
             docIdRef.current = stored.id;
             setBootDoc({ id: stored.id, name: stored.name, doc, meta });
             setUi((previous) => ({
@@ -677,12 +681,14 @@ export default function App() {
           await loadRecents();
           return;
         }
+        sanitizeDocumentJSON(stored.doc);
         const parsedDoc = PMNode.fromJSON(schema, stored.doc as never);
         parsedDoc.check();
-        const doc = docWithCommentThreads(parsedDoc, stored.meta);
+        const meta = normalizeDocMeta(stored.meta);
+        const doc = docWithCommentThreads(parsedDoc, meta);
         await persist();
         if (!(await flushDoc())) return;
-        replaceDoc({ id, name: stored.name, doc, meta: stored.meta });
+        replaceDoc({ id, name: stored.name, doc, meta: metaWithDocumentThreads(doc, meta) });
         notify(`Opened ${stored.name || 'the document'}.`, 'success');
       } catch (error) {
         notify(errorMessage(error, 'That document could not be opened.'), 'error');
@@ -742,19 +748,26 @@ export default function App() {
     const target = viewRef.current;
     if (!target) return;
     const previousMode = uiRef.current.viewMode;
+    let printStarted = false;
     try {
       if (previousMode !== 'print') {
         setUi((previous) => ({ ...previous, viewMode: 'print' }));
         await nextFrames(3);
-        refreshPagination(target);
-        await nextFrames(2);
       }
+      // Always give the pagination plugin a render cycle after the last edit or
+      // layout change before cloning the flow for print.
+      refreshPagination(target);
+      await nextFrames(2);
       await printMeasured({ view: target, meta: uiRef.current.meta, name: uiRef.current.docName || 'Document', paginated: true });
-      if (previousMode !== 'print') {
-        window.setTimeout(() => setUi((previous) => ({ ...previous, viewMode: previousMode })), 400);
-      }
+      printStarted = true;
     } catch (error) {
       notify(errorMessage(error, 'Printing could not start.'), 'error');
+    } finally {
+      if (previousMode !== 'print') {
+        const restoreMode = () => setUi((previous) => previous.viewMode === 'print' ? { ...previous, viewMode: previousMode } : previous);
+        if (printStarted) window.setTimeout(restoreMode, 400);
+        else restoreMode();
+      }
     }
   }, [notify]);
 
@@ -956,6 +969,10 @@ export default function App() {
 
   const insertImage = useCallback((src: string, alt: string, width: number) => {
     if (!requireEditing()) return;
+    if (!isSafeEmbeddedImageSource(src)) {
+      notify('Only embedded PNG, JPEG, GIF, BMP or WebP images can be inserted.', 'error');
+      return;
+    }
     const target = viewRef.current;
     if (!target) return;
     const node = schema.nodes.image.create({ src, alt, width, align: 'center' });
@@ -966,7 +983,7 @@ export default function App() {
     tr.setSelection(TextSelection.near(tr.doc.resolve(after + 1)));
     target.dispatch(tr.scrollIntoView());
     target.focus();
-  }, [requireEditing]);
+  }, [notify, requireEditing]);
 
   const applyLink = useCallback(
     (href: string, title: string) => {
@@ -1266,12 +1283,14 @@ export default function App() {
         return;
       }
       await writeVersion();
+      sanitizeDocumentJSON(version.doc);
       const parsed = PMNode.fromJSON(schema, version.doc as never);
       parsed.check();
-      const restored = docWithCommentThreads(parsed, version.meta);
+      const versionMeta = normalizeDocMeta(version.meta);
+      const restored = docWithCommentThreads(parsed, versionMeta);
       target.dispatch(target.state.tr.replaceWith(0, target.state.doc.content.size, restored.content));
-      const restoredMeta = { ...version.meta, comments: commentThreadsInDoc(restored) ?? version.meta.comments };
-      setUi((previous) => ({ ...previous, meta: restoredMeta, language: version.meta.language, saveState: 'dirty', versions: [] }));
+      const restoredMeta = { ...versionMeta, comments: commentThreadsInDoc(restored) ?? versionMeta.comments };
+      setUi((previous) => ({ ...previous, meta: restoredMeta, language: versionMeta.language, saveState: 'dirty', versions: [] }));
       markDirty();
       await loadVersions();
       notify('Earlier version restored. The version you were on was saved first.', 'success');
@@ -1290,10 +1309,14 @@ export default function App() {
   );
 
   const saveVersion = useCallback(async () => {
-    await persist();
-    await writeVersion();
-    await loadVersions();
-    notify('Version saved. Restore it from the Version history pane.', 'success');
+    try {
+      if (!(await persist())) return;
+      await writeVersion();
+      await loadVersions();
+      notify('Version saved. Restore it from the Version history pane.', 'success');
+    } catch (error) {
+      notify(errorMessage(error, 'The version could not be saved.'), 'error');
+    }
   }, [loadVersions, notify, persist, writeVersion]);
 
   const saveCopy = useCallback(async () => {
@@ -1669,14 +1692,22 @@ export default function App() {
                   setUi((previous) => ({ ...previous, viewMode: 'print' }));
                 },
                 onExternalLink: (href) => {
+                  if (!isSafeHyperlink(href)) {
+                    notify('This link type is blocked for safety.', 'neutral');
+                    return;
+                  }
                   if (/^(mailto:|tel:)/i.test(href)) window.location.href = href;
                   else window.open(href, '_blank', 'noopener,noreferrer');
                 },
                 onImageFiles: (files) => {
                   void (async () => {
                     for (const file of files) {
-                      const src = await readFileAsDataUrl(file);
-                      insertImage(src, file.name, 100);
+                      try {
+                        const src = await readFileAsDataUrl(file);
+                        insertImage(src, file.name, 100);
+                      } catch (error) {
+                        notify(errorMessage(error, 'That image could not be read.'), 'error');
+                      }
                     }
                   })();
                 },

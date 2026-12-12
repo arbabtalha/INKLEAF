@@ -58,6 +58,22 @@ describe('INKLEAF features', () => {
     expect(printed[0]).toContain('Source: internal review.');
   });
 
+  it('restores the prior layout when printing fails before the dialog opens', async () => {
+    await mount();
+    await runPalette('web layout', 'Web layout');
+    expect(host.querySelector('.canvas-web')).toBeTruthy();
+
+    const original = window.print;
+    window.print = () => { throw new Error('print unavailable'); };
+    try {
+      await runPalette('print', 'Print');
+      await settle(80);
+      expect(host.querySelector('.canvas-web')).toBeTruthy();
+    } finally {
+      window.print = original;
+    }
+  });
+
   it('applies page setup and shows the new paper width', async () => {
     await mount();
     await act(async () => tab('Layout')?.click());

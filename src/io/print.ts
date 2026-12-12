@@ -1,5 +1,5 @@
 import type { EditorView } from 'prosemirror-view';
-import type { DocMeta } from '../editor/docMeta';
+import { isSafePageColor, type DocMeta } from '../editor/docMeta';
 import { geometryFor } from '../editor/geometry';
 import { getPagination } from '../editor/plugins/pagination';
 
@@ -62,7 +62,7 @@ function cloneFlow(view: EditorView, contentWidth: number, keepGaps: boolean): H
  * copy, so the browser paginates the reflowed column with @page margins.
  */
 export async function printDocument({ view, meta, name, paginated }: PrintOptions): Promise<void> {
-  await document.fonts.ready;
+  await document.fonts?.ready;
 
   const geometry = geometryFor(meta.pageSetup);
   const pagination = getPagination(view);
@@ -80,7 +80,7 @@ export async function printDocument({ view, meta, name, paginated }: PrintOption
   const pageStyle = document.createElement('style');
   pageStyle.id = 'print-page-style';
 
-  const pageColor = meta.pageColor ?? '#FFFFFF';
+  const pageColor = isSafePageColor(meta.pageColor) ? meta.pageColor : '#FFFFFF';
   const pageChrome = (page: number, body: string): string => {
     const firstHidden = meta.differentFirstPage && page === 1;
     const headerText = firstHidden ? '' : tokens(meta.header, page, pages, name);
@@ -145,6 +145,7 @@ export async function printDocument({ view, meta, name, paginated }: PrintOption
   );
 
   const cleanup = () => {
+    window.removeEventListener('afterprint', cleanup);
     root.remove();
     pageStyle.remove();
     document.body.classList.remove('printing');

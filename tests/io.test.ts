@@ -3,6 +3,7 @@ import { docToHtml, htmlToDoc } from '../src/editor/html';
 import { EditorState, TextSelection, type Transaction } from 'prosemirror-state';
 import { EditorView } from 'prosemirror-view';
 import { buildInputRules } from '../src/editor/editor';
+import { getPagination, paginationKey, paginationPlugin, refreshPagination, type PaginationMeta } from '../src/editor/plugins/pagination';
 import { isChecklistActive, toggleChecklist } from '../src/editor/transform';
 import { normalizeClipboardUrl, stripSourceFormatting } from '../src/editor/paste';
 import { collectAccessibilityIssues } from '../src/components/panes/AccessibilityPane';
@@ -12,6 +13,8 @@ import { defaultMeta } from '../src/editor/docMeta';
 import { buildDocx } from '../src/io/exportDocx';
 import { toMarkdown, toPlainText, selectionToMarkdown } from '../src/io/exportText';
 import { parseMarkdown } from '../src/io/markdown';
+import { isSafeHyperlink } from '../src/editor/safeUrl';
+import { isSafeEmbeddedImageSource } from '../src/editor/safeDocument';
 import { importFile } from '../src/io/import';
 import { docJson, listDocs, loadDoc, makeId, saveDoc, saveVersion, listVersions } from '../src/lib/storage';
 
@@ -68,6 +71,28 @@ describe('document IO', () => {
     expect(imported.doc.textContent).toContain('Write first.');
   });
 
+  it('normalizes incomplete metadata and removes unsafe hyperlinks from untrusted INKLEAF files', async () => {
+    const unsafeLink = schema.nodes.doc.create(null, [
+      schema.nodes.paragraph.create(null, schema.text('Click me', [schema.marks.link.create({ href: 'javascript:alert(1)' })])),
+      schema.nodes.image.create({ src: 'https://tracking.example/image.png', alt: 'remote' }),
+      schema.nodes.image.create({ src: 'data:image/svg+xml;base64,PHN2Zz4=', alt: 'svg' }),
+    ]);
+    const payload = {
+      format: 'inkleaf',
+      name: 'Untrusted',
+      doc: unsafeLink.toJSON(),
+      meta: { pageSetup: {}, pageColor: 'white\" onload=\"alert(1)', comments: 'invalid', endnotes: null },
+    };
+    const imported = await importFile(new File([JSON.stringify(payload)], 'untrusted.inkleaf'));
+    expect(imported.doc.textContent).toBe('Click me');
+    expect(imported.doc.firstChild?.firstChild?.marks.some((mark) => mark.type.name === 'link')).toBe(false);
+    expect(imported.doc.childCount).toBe(1);
+    expect(imported.meta.pageSetup.size).toBe('a4');
+    expect(imported.meta.pageSetup.margins.top).toBe(1);
+    expect(imported.meta.pageColor).toBe(null);
+    expect(imported.meta.comments).toEqual([]);
+  });
+
   it('reopens its own .inkleaf format', async () => {
     const payload = {
       format: 'inkleaf',
@@ -80,6 +105,12 @@ describe('document IO', () => {
     expect(imported.name).toBe('Native copy');
     expect(imported.meta.footer).toBe('Native');
     expect(imported.doc.textContent).toContain('Quarterly report');
+  });
+
+  it('keeps nested list items in order when exporting Markdown', () => {
+    const doc = htmlToDoc('<ul><li><p>Parent item</p><ul><li><p>Nested item</p></li></ul></li><li><p>Sibling item</p></li></ul>');
+    const markdown = toMarkdown(doc, defaultMeta());
+    expect(markdown).toContain('- Parent item\n  - Nested item\n- Sibling item');
   });
 
   it('imports Markdown and plain text', async () => {
@@ -141,6 +172,24 @@ describe('document IO', () => {
     expect(toMarkdown(imported.doc, defaultMeta())).toContain('- [ ] Review the copy');
     expect(toPlainText(imported.doc, defaultMeta())).toContain('☑ Ship the draft');
     expect(docToHtml(imported.doc)).toContain('type="checkbox"');
+  });
+
+  it('invalidates cached page measurements when pagination is refreshed', () => {
+    const config = { enabled: true, pageHeight: 1123, contentHeight: 930, marginTop: 96, marginBottom: 96, gap: 26 };
+    const view = new EditorView(document.createElement('div'), {
+      state: EditorState.create({
+        doc: schema.nodes.doc.create(null, [schema.nodes.paragraph.create()]),
+        plugins: [paginationPlugin(() => config)],
+      }),
+    });
+    const measured: PaginationMeta = {
+      type: 'set', breaks: [], pages: 1, streamHeight: 100, stride: 1149, contentHeight: 930, configKey: 'cached',
+    };
+    view.dispatch(view.state.tr.setMeta(paginationKey, measured));
+    expect(getPagination(view)?.configKey).toBe('cached');
+    refreshPagination(view);
+    expect(getPagination(view)?.configKey).toBe('');
+    view.destroy();
   });
 
   it('gates Markdown typing rules and keeps the single-asterisk formats exclusive', () => {
@@ -221,6 +270,15 @@ describe('document IO', () => {
     expect(normalizeClipboardUrl('example.com/brief')).toBe('https://example.com/brief');
     expect(normalizeClipboardUrl('javascript:alert(1)')).toBe(null);
     expect(normalizeClipboardUrl('mailto:editor@example.com')).toBe('mailto:editor@example.com');
+    expect(isSafeHyperlink('https://example.com/path')).toBe(true);
+    expect(isSafeHyperlink('#section-2')).toBe(true);
+    expect(isSafeHyperlink('javascript:alert(1)')).toBe(false);
+    expect(isSafeHyperlink('//evil.example/path')).toBe(false);
+    expect(isSafeEmbeddedImageSource('data:image/png;base64,iVBORw0KGgo=')).toBe(true);
+    expect(isSafeEmbeddedImageSource('https://tracker.example/image.png')).toBe(false);
+    expect(isSafeEmbeddedImageSource('data:image/svg+xml;base64,PHN2Zz4=')).toBe(false);
+    const remoteImageDoc = htmlToDoc('<p>Local first</p><img src="https://tracker.example/pixel.png">');
+    expect(remoteImageDoc.childCount).toBe(1);
     const merged = stripSourceFormatting('<p style="color:red"><strong>Keep emphasis</strong><img src="https://example.com/remote.png"></p>');
     expect(merged).not.toContain('style=');
     expect(merged).not.toContain('<img');
@@ -228,7 +286,7 @@ describe('document IO', () => {
   });
 
   it('flags missing image alt text and skipped heading levels without external requests', () => {
-    const doc = htmlToDoc('<h1>Plan</h1><h3>Execution</h3><p><img src="https://example.com/diagram.png"></p><p><img src="local.png" alt="Project timeline"></p>');
+    const doc = htmlToDoc('<h1>Plan</h1><h3>Execution</h3><p><img src="data:image/png;base64,iVBORw0KGgo="></p><p><img src="data:image/png;base64,iVBORw0KGgo=" alt="Project timeline"></p>');
     const issues = collectAccessibilityIssues(doc);
     expect(issues.map((issue) => issue.title)).toEqual(['Heading level skips a step', 'Image is missing alternative text']);
     expect(issues).toHaveLength(2);
