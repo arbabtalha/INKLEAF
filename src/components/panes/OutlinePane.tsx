@@ -42,7 +42,7 @@ export function OutlinePane() {
       <div className="pane__head">
         <span className="pane__title">Navigate</span>
         <div className="pane__actions">
-          <button type="button" className="icon-btn icon-btn--sm" onClick={() => api.setPane(null)} aria-label="Close navigation pane" title="Close">
+          <button type="button" className="icon-btn icon-btn--sm icon-btn--close" onClick={() => api.setPane(null)} aria-label="Close navigation pane" title="Close">
             <Icon name="x-lg" size={13} />
           </button>
         </div>

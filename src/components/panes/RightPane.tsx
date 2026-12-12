@@ -59,7 +59,7 @@ export function RightPane() {
               <Icon name="bookmark-star" size={13} />
             </button>
           ) : null}
-          <button type="button" className="icon-btn icon-btn--sm" onClick={() => api.setPane(null)} title="Close pane" aria-label="Close pane">
+          <button type="button" className="icon-btn icon-btn--sm icon-btn--close" onClick={() => api.setPane(null)} title="Close pane" aria-label="Close pane">
             <Icon name="x-lg" size={13} />
           </button>
         </div>

@@ -132,7 +132,7 @@ export function Backstage({ open, onClose }: { open: boolean; onClose: () => voi
               something new.
             </p>
           </div>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close File">
+          <button type="button" className="icon-btn icon-btn--close" onClick={onClose} aria-label="Close File">
             <Icon name="x-lg" />
           </button>
         </div>

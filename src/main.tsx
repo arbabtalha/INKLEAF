@@ -20,6 +20,7 @@ import '@fontsource/noto-naskh-arabic/400.css';
 import './styles/tokens.css';
 import './styles/base.css';
 import './styles/shell.css';
+import './styles/start-screen.css';
 import './styles/ribbon.css';
 import './styles/editor.css';
 import './styles/panes.css';

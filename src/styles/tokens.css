@@ -36,7 +36,11 @@
   --r-2: 6px;
   --r-3: 10px;
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-pop: cubic-bezier(0.2, 0.85, 0.25, 1);
   --dur: 150ms;
+  --dur-press: 110ms;
+  --dur-control: 190ms;
+  --dur-enter: 420ms;
 
   /* Light surfaces */
   --canvas: #e7ecea;

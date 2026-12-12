@@ -18,13 +18,19 @@ async function postComment(text: string): Promise<void> {
 }
 
 describe('Harf v1.1 local-first adaptation', () => {
-  it('creates a blank document with a date-based name and stores it immediately', async () => {
+  it('asks for a document name and supports choosing the later auto-name flow', async () => {
     await mount();
     await runPalette('new document', 'New document');
+    await settle(30);
+
+    const nameInput = document.body.querySelector<HTMLInputElement>('#start-document-name');
+    expect(nameInput?.placeholder).toBe('Document name');
+    expect(host.querySelector('.start-name-dialog')?.textContent).toContain('I’ll do it later');
+    const later = [...document.body.querySelectorAll<HTMLButtonElement>('button')].find((item) => item.textContent?.includes('I’ll do it later'));
+    await act(async () => later?.click());
     await settle(60);
 
-    const title = host.querySelector<HTMLInputElement>('.doc-title');
-    expect(title?.value).toMatch(/^Document \d{4}-\d{2}-\d{2}$/);
+    expect(host.querySelector<HTMLInputElement>('.doc-title')?.value).toBe('Untitled document');
     expect(host.querySelector('.save-chip')?.textContent).toContain('Saved');
     expect(localStorage.getItem('inkleaf:last-doc')).toBeTruthy();
   });
@@ -120,6 +126,8 @@ describe('Harf v1.1 local-first adaptation', () => {
     });
 
     await runPalette('new document', 'New document');
+    const later = [...document.body.querySelectorAll<HTMLButtonElement>('button')].find((item) => item.textContent?.includes('I’ll do it later'));
+    await act(async () => later?.click());
     await settle(60);
     expect(host.querySelector<HTMLInputElement>('.doc-title')?.value).toBe(currentTitle);
     expect(host.querySelector('.save-chip')?.textContent).toContain('Save failed');

@@ -15,6 +15,7 @@ import { RightPane } from '../components/panes/RightPane';
 import { EditorCanvas } from '../components/canvas/EditorCanvas';
 import { StatusBar } from '../components/shell/StatusBar';
 import { Backstage } from '../components/shell/Backstage';
+import { StartScreen } from '../components/shell/StartScreen';
 import { Dialogs } from '../components/dialogs/Dialogs';
 import { ToastStack, type ToastItem } from '../components/ui/Toasts';
 import { getCommand } from '../commands';
@@ -54,6 +55,7 @@ import { importFile } from '../io/import';
 import { printDocument as printMeasured } from '../io/print';
 import { applyMarks, hasToc, headingsOf, insertToc, isEmptyDocument, replaceToc, currentTopLevelInsertPos } from './docUtils';
 import { normalizeClipboardUrl, stripSourceFormatting } from '../editor/paste';
+import { analyzeDocumentName, isGenericDocumentName } from './docNameSuggestion';
 import { isSafeHyperlink } from '../editor/safeUrl';
 import { isSafeEmbeddedImageSource, sanitizeDocumentJSON } from '../editor/safeDocument';
 import { sameDocumentOutsideComments } from '../editor/transactionAccess';
@@ -217,17 +219,48 @@ export default function App() {
   const [revision, setRevision] = useState(0);
   const [activeTab, setActiveTab] = useState<TabId>('home');
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [startScreenOpen, setStartScreenOpen] = useState(true);
+  const [nameRequest, setNameRequest] = useState<{ templateId: string } | null>(null);
+  const [introCycle, setIntroCycle] = useState(0);
 
   const uiRef = useRef(ui);
   uiRef.current = ui;
   const viewRef = useRef<EditorView | null>(null);
   const docIdRef = useRef<string | null>(null);
+  const autoNameDocRef = useRef<string | null>(null);
+  const autoNameKeyRef = useRef<string | null>(null);
+  const autoNameTimerRef = useRef<number | null>(null);
   const saveTimer = useRef<number | null>(null);
   const measureFrame = useRef<number | null>(null);
   const toastSeq = useRef(0);
   const editSeq = useRef(0);
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const persistRef = useRef<() => Promise<boolean>>(async () => false);
+
+  useEffect(() => {
+    let hiddenAt = 0;
+    const resumeAtStart = () => {
+      if (!hiddenAt || Date.now() - hiddenAt < 60_000) return;
+      hiddenAt = 0;
+      setStartScreenOpen(true);
+      setNameRequest(null);
+      setIntroCycle((value) => value + 1);
+    };
+    const onVisibility = () => {
+      if (document.hidden) hiddenAt = Date.now();
+      else resumeAtStart();
+    };
+    const onPageHide = () => { hiddenAt = Date.now(); };
+    const onPageShow = (event: PageTransitionEvent) => { if (event.persisted) resumeAtStart(); };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('pageshow', onPageShow);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('pageshow', onPageShow);
+    };
+  }, []);
 
   const view = viewRef.current;
   const geometry = useMemo(() => geometryFor(ui.meta.pageSetup), [ui.meta.pageSetup]);
@@ -408,11 +441,21 @@ export default function App() {
             const storedMeta = normalizeDocMeta(stored.meta);
             const doc = docWithCommentThreads(parsedDoc, storedMeta);
             const meta = metaWithDocumentThreads(doc, storedMeta);
+            const shouldAutoName = isGenericDocumentName(stored.name);
+            const naming = shouldAutoName ? analyzeDocumentName(doc) : null;
+            const suggestedName = naming?.name ?? null;
+            const bootName = suggestedName ?? stored.name;
+            if (suggestedName) {
+              const counts = countWords(doc);
+              void saveDoc({ id: stored.id, name: bootName, updatedAt: Date.now(), words: counts.words, pages: stored.pages, doc: docJson(doc), meta });
+            }
             docIdRef.current = stored.id;
-            setBootDoc({ id: stored.id, name: stored.name, doc, meta });
+            autoNameDocRef.current = shouldAutoName ? stored.id : null;
+            autoNameKeyRef.current = naming?.revisionKey ?? null;
+            setBootDoc({ id: stored.id, name: bootName, doc, meta });
             setUi((previous) => ({
               ...previous,
-              docName: stored?.name ?? previous.docName,
+              docName: bootName,
               meta,
               language: meta.language ?? 'en',
               theme: prefs.theme ?? previous.theme,
@@ -525,7 +568,7 @@ export default function App() {
       scheduleMeasure(target);
       void loadVersions();
       window.setTimeout(() => {
-        if (viewRef.current === target) refreshPagination(target);
+        if (viewRef.current === target && target.dom.isConnected) refreshPagination(target);
       }, 120);
     },
     [loadVersions, scheduleMeasure],
@@ -537,6 +580,19 @@ export default function App() {
       setRevision((value) => value + 1);
       if (tr.docChanged) {
         markDirty();
+        if (autoNameDocRef.current && autoNameDocRef.current === docIdRef.current) {
+          const currentId = autoNameDocRef.current;
+          const analysis = analyzeDocumentName(target.state.doc);
+          const suggestion = analysis.name;
+          if (suggestion && analysis.revisionKey && analysis.revisionKey !== autoNameKeyRef.current) {
+            autoNameKeyRef.current = analysis.revisionKey;
+            if (autoNameTimerRef.current) window.clearTimeout(autoNameTimerRef.current);
+            autoNameTimerRef.current = window.setTimeout(() => {
+              if (autoNameDocRef.current !== currentId || suggestion === uiRef.current.docName) return;
+              setUi((previous) => ({ ...previous, docName: suggestion }));
+            }, 450);
+          }
+        }
         const threads = commentThreadsInDoc(target.state.doc) ?? [];
         if (!sameThreads(uiRef.current.meta.comments, threads)) {
           setUi((previous) => ({ ...previous, meta: { ...previous.meta, comments: threads } }));
@@ -558,9 +614,20 @@ export default function App() {
 
   const replaceDoc = useCallback((next: BootDoc) => {
     const doc = docWithCommentThreads(next.doc, next.meta);
-    const normalized = { ...next, doc, meta: metaWithDocumentThreads(doc, next.meta) };
+    const shouldAutoName = isGenericDocumentName(next.name);
+    const naming = shouldAutoName ? analyzeDocumentName(doc) : null;
+    const suggested = naming?.name ?? null;
+    const normalized = { ...next, name: suggested ?? next.name, doc, meta: metaWithDocumentThreads(doc, next.meta) };
+    if (suggested) {
+      const counts = countWords(doc);
+      void saveDoc({ id: normalized.id, name: normalized.name, updatedAt: Date.now(), words: counts.words, pages: 1, doc: docJson(doc), meta: normalized.meta });
+    }
     viewRef.current = null;
     docIdRef.current = normalized.id;
+    autoNameDocRef.current = shouldAutoName ? normalized.id : null;
+    autoNameKeyRef.current = naming?.revisionKey ?? null;
+    setStartScreenOpen(false);
+    setNameRequest(null);
     setBootDoc(normalized);
     setEditorKey((value) => value + 1);
     setActiveTab('home');
@@ -583,12 +650,20 @@ export default function App() {
   }, []);
 
   const newDocument = useCallback(
-    async (templateId?: string) => {
+    async (templateId?: string, requestedName?: string | null, autoName = false) => {
+      if (requestedName === undefined) {
+        setStartScreenOpen(true);
+        setNameRequest({ templateId: templateId ?? 'blank' });
+        setUi((previous) => ({ ...previous, dialog: null, fileOpen: false }));
+        return;
+      }
       await persist();
       if (!(await flushDoc())) return;
       const template = templateId ? templateById(templateId) : templateById('blank');
       const built = template ? template.build() : { doc: emptyDoc(), meta: defaultMeta({ footer: 'INKLEAF' }), suggestedName: 'Untitled document' };
-      const name = !templateId || templateId === 'blank' ? dateBasedDocumentName() : built.suggestedName;
+      const naming = autoName ? analyzeDocumentName(built.doc) : null;
+      const autoSuggestion = naming?.name ?? null;
+      const name = requestedName?.trim() || autoSuggestion || (autoName ? 'Untitled document' : (!templateId || templateId === 'blank' ? dateBasedDocumentName() : built.suggestedName));
       const id = makeId();
       const counts = countWords(built.doc);
       const createdAt = Date.now();
@@ -607,6 +682,10 @@ export default function App() {
         return;
       }
       docIdRef.current = id;
+      autoNameDocRef.current = autoName ? id : null;
+      autoNameKeyRef.current = naming?.revisionKey ?? null;
+      setStartScreenOpen(false);
+      setNameRequest(null);
       viewRef.current = null;
       setBootDoc({ id, name, doc: built.doc, meta: built.meta });
       setEditorKey((value) => value + 1);
@@ -1439,7 +1518,7 @@ export default function App() {
     },
     saveVersion,
     saveCopy,
-    newDocument: (templateId?: string) => void newDocument(templateId),
+    newDocument: (templateId?: string, requestedName?: string | null, autoName?: boolean) => void newDocument(templateId, requestedName, autoName),
     openPicker,
     openFile,
     openRecent,
@@ -1447,6 +1526,9 @@ export default function App() {
     printDocument: doPrint,
     rename: (name: string) => {
       if (!requireEditing()) return;
+      autoNameDocRef.current = null;
+      autoNameKeyRef.current = null;
+      if (autoNameTimerRef.current) window.clearTimeout(autoNameTimerRef.current);
       setUi((previous) => ({ ...previous, docName: name }));
       markDirty();
     },
@@ -1645,6 +1727,14 @@ export default function App() {
 
   return (
     <AppProvider value={context}>
+      {startScreenOpen && !booting && bootDoc && (
+        <StartScreen
+          naming={Boolean(nameRequest)}
+          introCycle={introCycle}
+          onSubmitName={(name) => void newDocument(nameRequest?.templateId ?? 'blank', name, name === null)}
+          onCancelNaming={() => setNameRequest(null)}
+        />
+      )}
       {booting || !bootDoc ? (
         <div className="boot">
           <span className="boot__mark" dangerouslySetInnerHTML={{ __html: mark }} />
@@ -1652,7 +1742,7 @@ export default function App() {
           <div className="boot__text">Opening your local document…</div>
         </div>
       ) : (
-        <div className={`app${ui.focusMode ? ' is-focus' : ''}`}>
+        <div className={`app${ui.focusMode ? ' is-focus' : ''}`} hidden={startScreenOpen}>
           <TitleBar />
           {ui.ribbonMode === 'classic' ? (
             <>

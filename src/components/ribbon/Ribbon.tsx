@@ -31,7 +31,7 @@ function Group({ tab }: { tab: RibbonTab }) {
 export function Ribbon({ activeTab }: { activeTab: TabId }) {
   const tab = activeTab === 'table' ? TABLE_TAB : (TABS.find((candidate) => candidate.id === activeTab) ?? TABS[0]);
   return (
-    <div className="ribbon" role="tabpanel" aria-label={`${tab.label} commands`}>
+    <div className="ribbon" key={tab.id} role="tabpanel" aria-label={`${tab.label} commands`}>
       <div className="ribbon__inner">
         <Group tab={tab} />
       </div>
