@@ -39,6 +39,19 @@ describe('INKLEAF shell', () => {
     expect(host.querySelector('button[aria-label="Bold"]')).toBeTruthy();
   });
 
+  it('shows the package release version in About instead of a stale hard-coded label', async () => {
+    root = createRoot(host);
+    await act(async () => {
+      root.render(<App />);
+    });
+    await settle(120);
+
+    const about = host.querySelector<HTMLButtonElement>('button[aria-label="About INKLEAF"]');
+    await act(async () => about?.click());
+    expect(document.body.textContent).toContain('Version 1.2.0');
+    expect(document.body.textContent).not.toContain('Version 1.0');
+  });
+
   it('opens the File backstage and the command palette', async () => {
     root = createRoot(host);
     await act(async () => {
