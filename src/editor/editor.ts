@@ -24,6 +24,7 @@ import { findPlugin } from './plugins/find';
 import { activeCommentPlugin } from './plugins/activeComment';
 import type { PasteBehavior } from '../app/types';
 import { normalizeClipboardUrl, stripSourceFormatting } from './paste';
+import { isSafeHyperlink } from './safeUrl';
 
 export interface EditorCallbacks {
   onTransaction(view: EditorView, tr: Transaction): void;
@@ -227,6 +228,7 @@ export function createEditor(
       if (anchor) {
         event.preventDefault();
         const href = anchor.getAttribute('href') ?? '';
+        if (!isSafeHyperlink(href)) return true;
         if (href.startsWith('#')) callbacks.onInternalLink(href.slice(1));
         else callbacks.onExternalLink(href);
         return true;

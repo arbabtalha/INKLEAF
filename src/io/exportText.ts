@@ -32,7 +32,30 @@ function inlineMarkdown(node: PMNode): string {
 export function toMarkdown(doc: PMNode, meta: DocMeta): string {
   const lines: string[] = [];
 
-  const block = (node: PMNode, listDepth = 0, ordered = false, index = 0): void => {
+  const renderList = (list: PMNode, listDepth = 0): string[] => {
+    const output: string[] = [];
+    const isOrdered = list.type.name === 'ordered_list';
+    let counter = Number(list.attrs.order) || 1;
+    list.forEach((item) => {
+      const prefix = typeof item.attrs.checked === 'boolean'
+        ? `${'  '.repeat(listDepth)}- [${item.attrs.checked ? 'x' : ' '}] `
+        : `${'  '.repeat(listDepth)}${isOrdered ? `${counter}.` : '-'} `;
+      let hasTextBlock = false;
+      item.forEach((child) => {
+        if (child.type.name === 'paragraph' || child.type.name === 'heading') {
+          output.push(`${hasTextBlock ? '  '.repeat(listDepth + 1) : prefix}${inlineMarkdown(child)}`);
+          hasTextBlock = true;
+        } else if (child.type.name === 'bullet_list' || child.type.name === 'ordered_list') {
+          output.push(...renderList(child, listDepth + 1));
+        }
+      });
+      if (!hasTextBlock && !item.childCount) output.push(prefix.trimEnd());
+      counter += 1;
+    });
+    return output;
+  };
+
+  const block = (node: PMNode): void => {
     switch (node.type.name) {
       case 'paragraph':
       case 'heading': {
@@ -48,27 +71,9 @@ export function toMarkdown(doc: PMNode, meta: DocMeta): string {
         break;
       }
       case 'bullet_list':
-      case 'ordered_list': {
-        const isOrdered = node.type.name === 'ordered_list';
-        let counter = Number(node.attrs.order) || 1;
-        node.forEach((item) => {
-          const prefix = typeof item.attrs.checked === 'boolean'
-            ? `${'  '.repeat(listDepth)}- [${item.attrs.checked ? 'x' : ' '}] `
-            : `${'  '.repeat(listDepth)}${isOrdered ? `${counter}.` : '-'} `;
-          const parts: string[] = [];
-          item.forEach((child, _offset, childIndex) => {
-            if (child.type.name === 'paragraph' || child.type.name === 'heading') {
-              parts.push((childIndex === 0 ? prefix : `${'  '.repeat(listDepth + 1)}`) + inlineMarkdown(child));
-            } else if (child.type.name === 'bullet_list' || child.type.name === 'ordered_list') {
-              block(child, listDepth + 1, child.type.name === 'ordered_list', 0);
-            }
-          });
-          if (parts.length) lines.push(parts.join('\n'));
-          counter += 1;
-        });
-        lines.push('');
+      case 'ordered_list':
+        lines.push(...renderList(node), '');
         break;
-      }
       case 'blockquote': {
         const inner: string[] = [];
         node.forEach((child) => {
@@ -122,8 +127,6 @@ export function toMarkdown(doc: PMNode, meta: DocMeta): string {
       default:
         break;
     }
-    void ordered;
-    void index;
   };
 
   doc.forEach((node) => block(node));

@@ -111,7 +111,10 @@ export function paginationPlugin(getConfig: () => PaginationConfig): Plugin<Pagi
           };
         }
         if (meta?.type === 'refresh') {
-          return { ...value, decorations: value.decorations.map(tr.mapping, tr.doc) };
+          // Invalidate the measured layout as well as remapping decorations so
+          // the view plugin actually recomputes after fonts, zoom, or an
+          // explicit layout refresh.
+          return { ...value, configKey: '', decorations: value.decorations.map(tr.mapping, tr.doc) };
         }
         if (tr.docChanged && value.breaks.length) {
           // Keep break positions valid while the next measurement runs.
@@ -138,23 +141,35 @@ class PaginationView {
   private frame = 0;
   private destroyed = false;
   private lastConfigKey = '';
+  private resizeObserver: ResizeObserver | null = null;
+  private readonly onWindowResize = () => this.schedule();
 
   constructor(
     private view: EditorView,
     private getConfig: () => PaginationConfig,
   ) {
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(() => this.schedule());
+      this.resizeObserver.observe(view.dom);
+    } else {
+      window.addEventListener('resize', this.onWindowResize);
+    }
     this.schedule();
   }
 
   update(_view: EditorView, prevState: import('prosemirror-state').EditorState): void {
     const configKey = this.configKey();
-    if (prevState.doc !== this.view.state.doc || configKey !== this.lastConfigKey) {
+    const state = paginationKey.getState(this.view.state);
+    if (prevState.doc !== this.view.state.doc || configKey !== this.lastConfigKey || state?.configKey !== configKey) {
       this.schedule();
     }
   }
 
   destroy(): void {
     this.destroyed = true;
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
+    window.removeEventListener('resize', this.onWindowResize);
     if (this.frame) cancelAnimationFrame(this.frame);
   }
 

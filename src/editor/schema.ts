@@ -1,5 +1,7 @@
 import { Schema, type DOMOutputSpec, type NodeSpec, type MarkSpec, type Attrs, type ParseRule } from 'prosemirror-model';
 import { tableNodes } from 'prosemirror-tables';
+import { isSafeHyperlink } from './safeUrl';
+import { isSafeEmbeddedImageSource } from './safeDocument';
 
 /* -------------------------------------------------------------------------- */
 /* Typography                                                                  */
@@ -243,12 +245,16 @@ const image: NodeSpec = {
   parseDOM: [
     {
       tag: 'img[src]',
-      getAttrs: (dom: HTMLElement) => ({
-        src: dom.getAttribute('src'),
-        alt: dom.getAttribute('alt') ?? '',
-        width: Number(dom.getAttribute('data-width') ?? 100),
-        align: dom.getAttribute('data-align') ?? 'center',
-      }),
+      getAttrs: (dom: HTMLElement) => {
+        const src = dom.getAttribute('src');
+        if (!isSafeEmbeddedImageSource(src)) return false;
+        return {
+          src,
+          alt: dom.getAttribute('alt') ?? '',
+          width: Number(dom.getAttribute('data-width') ?? 100),
+          align: dom.getAttribute('data-align') ?? 'center',
+        };
+      },
     },
   ],
   toDOM: (node) => {
@@ -353,7 +359,7 @@ const marks: Record<string, MarkSpec> = {
         tag: 'a[href]',
         getAttrs: (dom: HTMLElement) => {
           const href = dom.getAttribute('href') ?? '';
-          if (/^\s*(javascript|data|vbscript):/i.test(href)) return false;
+          if (!isSafeHyperlink(href)) return false;
           return { href, title: dom.getAttribute('title') };
         },
       },

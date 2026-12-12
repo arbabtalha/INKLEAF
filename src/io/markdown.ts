@@ -1,5 +1,6 @@
 import { marked } from 'marked';
 import { htmlToDoc } from '../editor/html';
+import { isSafeEmbeddedImageSource } from '../editor/safeDocument';
 import type { Node as PMNode } from 'prosemirror-model';
 
 export interface MarkdownImport {
@@ -27,7 +28,7 @@ export function parseMarkdown(source: string): MarkdownImport {
     const alt = token.text || 'image';
     // Keep Markdown imports local-first: external images would trigger a
     // network request as soon as the imported document is displayed.
-    if (/^data:image\/(png|jpeg|gif|webp|svg\+xml);base64,/i.test(token.href)) {
+    if (isSafeEmbeddedImageSource(token.href)) {
       return `<img src="${escapeHtml(token.href)}" alt="${escapeHtml(alt)}">`;
     }
     unsupported += 1;
