@@ -1,9 +1,13 @@
 import { Dialog } from '../ui/Dialog';
 import { useApp } from '../AppContext';
+import { documentStats } from '../../editor/textTools';
 
 export function WordCountDialog() {
-  const { ui, api } = useApp();
-  const minutes = Math.max(1, Math.round(ui.wordCount / 200));
+  const { ui, api, view, revision } = useApp();
+  const text = view ? view.state.doc.textBetween(0, view.state.doc.content.size, '\n', ' ') : '';
+  const stats = view ? documentStats(text, ui.wordCount, ui.paragraphCount, ui.pageCount) : null;
+  const noSpaces = text.replace(/\s/g, '').length;
+  void revision;
   return (
     <Dialog
       title="Word count"
@@ -26,6 +30,14 @@ export function WordCountDialog() {
           <div className="stat__label">Characters, with spaces</div>
         </div>
         <div className="stat">
+          <div className="stat__value">{noSpaces.toLocaleString()}</div>
+          <div className="stat__label">Characters, no spaces</div>
+        </div>
+        <div className="stat">
+          <div className="stat__value">{(stats?.sentences ?? 0).toLocaleString()}</div>
+          <div className="stat__label">Sentences</div>
+        </div>
+        <div className="stat">
           <div className="stat__value">{ui.paragraphCount.toLocaleString()}</div>
           <div className="stat__label">Paragraphs</div>
         </div>
@@ -34,8 +46,12 @@ export function WordCountDialog() {
           <div className="stat__label">Measured pages</div>
         </div>
         <div className="stat">
-          <div className="stat__value">{minutes}</div>
+          <div className="stat__value">{stats?.readingMinutes ?? 0}</div>
           <div className="stat__label">Minute read, at 200 words a minute</div>
+        </div>
+        <div className="stat">
+          <div className="stat__value">{stats?.estimatedPages.toLocaleString() ?? 0}</div>
+          <div className="stat__label">Estimated pages at 400 words</div>
         </div>
         <div className="stat">
           <div className="stat__value">{ui.meta.comments.length + ui.meta.endnotes.length}</div>

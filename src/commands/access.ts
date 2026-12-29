@@ -28,6 +28,7 @@ const SAFE_FILE_COMMANDS = new Set([
   'file.exportTxt',
   'file.exportMarkdown',
   'file.print',
+  'file.share',
 ]);
 
 const REVIEWING_COMMANDS = new Set([

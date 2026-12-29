@@ -42,7 +42,7 @@ export async function mount(): Promise<void> {
 
 export function unmount(): void {
   act(() => root?.unmount());
-  host.remove();
+  host?.remove();
   document.body.innerHTML = '';
 }
 

@@ -1,4 +1,5 @@
 import { DEFAULT_PAGE_SETUP, type PageSetup } from './geometry';
+import type { PageNumberStyle, PagePattern, TableStyle } from './settings';
 
 export type DocLanguage = 'en' | 'ur' | 'ar';
 
@@ -36,6 +37,39 @@ export interface DocMeta {
   comments: CommentThread[];
   endnotes: Endnote[];
   createdAt: number;
+  /* EduPDF document settings, normalized with the rest of the native file. */
+  wordTarget: number | null;
+  headingNumbering: boolean;
+  chapterOpener: boolean;
+  sectionDividers: boolean;
+  firstLineIndent: boolean;
+  dropCap: boolean;
+  bulletSymbol: string;
+  pageBorder: boolean;
+  pageBorderColor: string;
+  bgPattern: PagePattern;
+  pageNumberStyle: PageNumberStyle;
+  pageNumberCustom: string;
+  watermarkColor: string;
+  watermarkOpacity: number;
+  watermarkAngle: number;
+  marginGuide: boolean;
+  headingGlow: boolean;
+  headingPreset: string | null;
+  styleTheme: string | null;
+  academicTheme: string | null;
+  fontBody: string | null;
+  fontHeading: string | null;
+  bodyFontSize: number;
+  bodyLineHeight: number;
+  h1Color: string;
+  h2Color: string;
+  h3Color: string;
+  h1Size: number;
+  h2Size: number;
+  h3Size: number;
+  columns: 1 | 2 | 3;
+  tableStyle: TableStyle;
 }
 
 export const LANGUAGE_LABELS: Record<DocLanguage, string> = {
@@ -58,12 +92,52 @@ export function defaultMeta(overrides: Partial<DocMeta> = {}): DocMeta {
     comments: [],
     endnotes: [],
     createdAt: Date.now(),
+    wordTarget: 500,
+    headingNumbering: false,
+    chapterOpener: false,
+    sectionDividers: false,
+    firstLineIndent: false,
+    dropCap: false,
+    bulletSymbol: '•',
+    pageBorder: false,
+    pageBorderColor: '#1e3a8a',
+    bgPattern: 'none',
+    pageNumberStyle: 'arabic',
+    pageNumberCustom: '',
+    watermarkColor: '#14201f',
+    watermarkOpacity: 11,
+    watermarkAngle: -24,
+    marginGuide: false,
+    headingGlow: false,
+    headingPreset: null,
+    styleTheme: null,
+    academicTheme: null,
+    fontBody: 'Calibri',
+    fontHeading: null,
+    bodyFontSize: 11,
+    bodyLineHeight: 1.45,
+    h1Color: '#14201f',
+    h2Color: '#14201f',
+    h3Color: '#14201f',
+    h1Size: 20,
+    h2Size: 15,
+    h3Size: 12.5,
+    columns: 1,
+    tableStyle: 'default',
     ...overrides,
   };
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const booleanValue = (value: unknown, fallback: boolean): boolean => typeof value === 'boolean' ? value : fallback;
+const textValue = (value: unknown, fallback: string, max = 500): string => typeof value === 'string' ? value.slice(0, max) : fallback;
+const numberValue = (value: unknown, fallback: number, min: number, max: number): number =>
+  typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
+const choiceValue = <T>(value: unknown, choices: readonly T[], fallback: T): T =>
+  choices.includes(value as T) ? value as T : fallback;
+const colorValue = (value: unknown, fallback: string): string => isSafePageColor(value) ? value : fallback;
 
 export function isSafePageColor(value: unknown): value is string {
   return typeof value === 'string' && /^#(?:[\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})$/i.test(value);
@@ -131,6 +205,38 @@ export function normalizeDocMeta(input: unknown): DocMeta {
     comments,
     endnotes,
     createdAt: typeof source.createdAt === 'number' && Number.isFinite(source.createdAt) ? source.createdAt : base.createdAt,
+    wordTarget: source.wordTarget === null ? null : numberValue(source.wordTarget, base.wordTarget ?? 500, 1, 1_000_000),
+    headingNumbering: booleanValue(source.headingNumbering, base.headingNumbering),
+    chapterOpener: booleanValue(source.chapterOpener, base.chapterOpener),
+    sectionDividers: booleanValue(source.sectionDividers, base.sectionDividers),
+    firstLineIndent: booleanValue(source.firstLineIndent, base.firstLineIndent),
+    dropCap: booleanValue(source.dropCap, base.dropCap),
+    bulletSymbol: textValue(source.bulletSymbol, base.bulletSymbol, 8) || '•',
+    pageBorder: booleanValue(source.pageBorder, base.pageBorder),
+    pageBorderColor: colorValue(source.pageBorderColor, base.pageBorderColor),
+    bgPattern: choiceValue<PagePattern>(source.bgPattern, ['none', 'grid', 'lines'], base.bgPattern),
+    pageNumberStyle: choiceValue<PageNumberStyle>(source.pageNumberStyle, ['arabic', 'roman', 'none', 'custom'], base.pageNumberStyle),
+    pageNumberCustom: textValue(source.pageNumberCustom, base.pageNumberCustom, 30),
+    watermarkColor: colorValue(source.watermarkColor, base.watermarkColor),
+    watermarkOpacity: numberValue(source.watermarkOpacity, base.watermarkOpacity, 1, 100),
+    watermarkAngle: numberValue(source.watermarkAngle, base.watermarkAngle, -180, 180),
+    marginGuide: booleanValue(source.marginGuide, base.marginGuide),
+    headingGlow: booleanValue(source.headingGlow, base.headingGlow),
+    headingPreset: typeof source.headingPreset === 'string' ? source.headingPreset.slice(0, 80) : null,
+    styleTheme: typeof source.styleTheme === 'string' ? source.styleTheme.slice(0, 80) : null,
+    academicTheme: typeof source.academicTheme === 'string' ? source.academicTheme.slice(0, 80) : null,
+    fontBody: typeof source.fontBody === 'string' ? source.fontBody.slice(0, 80) : base.fontBody,
+    fontHeading: typeof source.fontHeading === 'string' ? source.fontHeading.slice(0, 80) : null,
+    bodyFontSize: numberValue(source.bodyFontSize, base.bodyFontSize, 6, 72),
+    bodyLineHeight: numberValue(source.bodyLineHeight, base.bodyLineHeight, 0.8, 4),
+    h1Color: colorValue(source.h1Color, base.h1Color),
+    h2Color: colorValue(source.h2Color, base.h2Color),
+    h3Color: colorValue(source.h3Color, base.h3Color),
+    h1Size: numberValue(source.h1Size, base.h1Size, 8, 72),
+    h2Size: numberValue(source.h2Size, base.h2Size, 8, 72),
+    h3Size: numberValue(source.h3Size, base.h3Size, 8, 72),
+    columns: choiceValue<1 | 2 | 3>(source.columns, [1, 2, 3], base.columns),
+    tableStyle: choiceValue<TableStyle>(source.tableStyle, ['default', 'colorful', 'striped', 'minimal', 'thick', 'mcq'], base.tableStyle),
   };
 }
 

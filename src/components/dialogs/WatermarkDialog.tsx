@@ -1,17 +1,25 @@
 import { useState } from 'react';
 import { Dialog } from '../ui/Dialog';
 import { useApp } from '../AppContext';
+import { applyWatermarkSettings } from '../../editor/designTools';
 
 const SUGGESTIONS = ['DRAFT', 'CONFIDENTIAL', 'SAMPLE', 'DO NOT COPY'];
 
 export function WatermarkDialog() {
-  const { ui, api } = useApp();
+  const { ui, api, view } = useApp();
   const [text, setText] = useState(ui.meta.watermark ?? '');
+  const [color, setColor] = useState(ui.meta.watermarkColor);
+  const [opacity, setOpacity] = useState(ui.meta.watermarkOpacity);
+  const [angle, setAngle] = useState(ui.meta.watermarkAngle);
 
   const apply = () => {
-    api.updateMeta({ watermark: text.trim() ? text.trim() : null });
-    api.closeDialog();
-    api.notify(text.trim() ? 'Watermark applied to every page.' : 'Watermark removed.', 'success');
+    if (!text.trim()) {
+      api.updateMeta({ watermark: null });
+      api.closeDialog();
+      api.notify('Watermark removed.', 'success');
+      return;
+    }
+    if (view && applyWatermarkSettings(view, api, text, color, opacity, angle)) api.closeDialog();
   };
 
   return (
@@ -44,7 +52,7 @@ export function WatermarkDialog() {
       }
     >
       <div className="watermark-preview" aria-hidden="true">
-        <span>{text || 'WATERMARK'}</span>
+        <span style={{ color, opacity: opacity / 100, transform: `rotate(${angle}deg)` }}>{text || 'WATERMARK'}</span>
       </div>
       <div className="form-row">
         <label className="label" htmlFor="watermark-text">
@@ -60,6 +68,11 @@ export function WatermarkDialog() {
           placeholder="DRAFT"
           autoFocus
         />
+      </div>
+      <div className="form-grid">
+        <div className="form-row"><label className="label" htmlFor="watermark-color">Ink colour</label><input id="watermark-color" className="field" type="color" value={color} onChange={(event) => setColor(event.target.value)} /></div>
+        <div className="form-row"><label className="label" htmlFor="watermark-opacity">Opacity — {opacity}%</label><input id="watermark-opacity" className="field" type="range" min={1} max={100} value={opacity} onChange={(event) => setOpacity(Number(event.target.value))} /></div>
+        <div className="form-row"><label className="label" htmlFor="watermark-angle">Angle — {angle}°</label><input id="watermark-angle" className="field" type="range" min={-180} max={180} value={angle} onChange={(event) => setAngle(Number(event.target.value))} /></div>
       </div>
       <div className="token-row">
         {SUGGESTIONS.map((suggestion) => (

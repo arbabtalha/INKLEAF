@@ -13,6 +13,8 @@ import { Ribbon } from '../components/ribbon/Ribbon';
 import { OutlinePane } from '../components/panes/OutlinePane';
 import { RightPane } from '../components/panes/RightPane';
 import { EditorCanvas } from '../components/canvas/EditorCanvas';
+import { SplitPreview } from '../components/canvas/SplitPreview';
+import { useLiquidButtonFx } from '../components/ui/useLiquidButtonFx';
 import { StatusBar } from '../components/shell/StatusBar';
 import { Backstage } from '../components/shell/Backstage';
 import { StartScreen } from '../components/shell/StartScreen';
@@ -28,6 +30,7 @@ import { templateById, welcomeDocument } from '../editor/templates';
 import { countWords, applyTransaction, isInTable, setLink, insertTable as insertTableCommand } from '../editor/transform';
 import { getPagination, refreshPagination } from '../editor/plugins/pagination';
 import { setActiveComment } from '../editor/plugins/activeComment';
+import { setRepeatedWordHighlight } from '../editor/plugins/repeatedWords';
 import { clearFind } from '../editor/plugins/find';
 import {
   deleteVersion as deleteStoredVersion,
@@ -106,6 +109,8 @@ function initialUi(prefs: Partial<Prefs>): UIState {
     showMarks: false,
     spellcheck: prefs.spellcheck ?? true,
     focusMode: false,
+    splitScreen: prefs.splitScreen ?? false,
+    repeatedWords: prefs.repeatedWords ?? false,
     language: 'en',
     pane: window.innerWidth >= 1420 ? 'outline' : null,
     dialog: null,
@@ -212,6 +217,7 @@ function applyCommentThreads(
 }
 
 export default function App() {
+  useLiquidButtonFx();
   const [ui, setUi] = useState<UIState>(() => initialUi(loadPrefs()));
   const [bootDoc, setBootDoc] = useState<BootDoc | null>(null);
   const [booting, setBooting] = useState(true);
@@ -564,6 +570,7 @@ export default function App() {
     (target: EditorView) => {
       viewRef.current = target;
       setRevision((value) => value + 1);
+      setRepeatedWordHighlight(target, uiRef.current.repeatedWords);
       refreshPagination(target);
       scheduleMeasure(target);
       void loadVersions();
@@ -1511,6 +1518,15 @@ export default function App() {
       notify(next ? 'Spelling hints on.' : 'Spelling hints off.', 'neutral');
     },
     toggleFocusMode: () => setUi((previous) => ({ ...previous, focusMode: !previous.focusMode })),
+    setSplitScreen: (enabled) => {
+      setUi((previous) => ({ ...previous, splitScreen: enabled }));
+      savePrefs({ splitScreen: enabled });
+    },
+    setRepeatedWords: (enabled) => {
+      setUi((previous) => ({ ...previous, repeatedWords: enabled }));
+      savePrefs({ repeatedWords: enabled });
+      if (viewRef.current) setRepeatedWordHighlight(viewRef.current, enabled);
+    },
     focusEditor,
     save: async () => {
       const ok = await persist();
@@ -1752,7 +1768,7 @@ export default function App() {
           ) : (
             <SimpleBar onFile={() => api.setFileOpen(true)} />
           )}
-          <div className="workbench">
+          <div className={`workbench${ui.splitScreen ? ' split-screen' : ''}`}>
             {ui.pane === 'outline' ? <OutlinePane /> : null}
             <EditorCanvas
               key={`${bootDoc.id}-${editorKey}`}
@@ -1823,6 +1839,7 @@ export default function App() {
               onReady={onReady}
               onMarginsChange={updateMargins}
             />
+            {ui.splitScreen ? <SplitPreview /> : null}
             {ui.pane && ui.pane !== 'outline' ? <RightPane /> : null}
           </div>
           <StatusBar />

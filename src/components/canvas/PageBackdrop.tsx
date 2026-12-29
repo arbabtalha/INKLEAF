@@ -1,5 +1,6 @@
 import type { DocMeta } from '../../editor/docMeta';
 import { PAGE_GAP, type PageGeometry } from '../../editor/geometry';
+import { buildPageNumberLabel } from '../../editor/textTools';
 
 function tokens(text: string, page: number, pages: number, name: string): string {
   return text
@@ -31,28 +32,33 @@ export function PageBackdrop({ pages, geometry, meta, docName, pageColor }: Page
         const hideChrome = meta.differentFirstPage && page === 1;
         const header = hideChrome ? '' : tokens(meta.header, page, count, docName);
         const footer = hideChrome ? '' : tokens(meta.footer, page, count, docName);
+        const numberLabel = meta.pageNumberStyle === 'none' ? '' : buildPageNumberLabel(page, meta.pageNumberStyle, meta.pageNumberCustom);
+        const showNumber = meta.pageNumbers && !hideChrome && Boolean(numberLabel);
         return (
           <div
             key={page}
-            className="page-sheet"
+            className={`page-sheet${meta.pageBorder ? ' page-sheet--bordered' : ''}${meta.bgPattern !== 'none' ? ` page-sheet--${meta.bgPattern}` : ''}`}
             style={{
               top: index * (geometry.height + PAGE_GAP),
               height: geometry.height,
               background: pageColor ?? 'var(--page)',
+              border: meta.pageBorder ? `3px solid ${meta.pageBorderColor}` : undefined,
+              boxSizing: 'border-box',
             }}
           >
             {meta.watermark ? (
               <div className="page-sheet__watermark">
-                <span>{meta.watermark}</span>
+                <span style={{ color: meta.watermarkColor, opacity: meta.watermarkOpacity / 100, transform: `rotate(${meta.watermarkAngle}deg)` }}>{meta.watermark}</span>
               </div>
             ) : null}
             {header ? <div className="page-sheet__header">{header}</div> : null}
-            {footer || (meta.pageNumbers && !hideChrome) ? (
+            {footer || showNumber ? (
               <div className="page-sheet__footer">
                 <span>{footer}</span>
-                {meta.pageNumbers && !hideChrome ? <span>{page}</span> : null}
+                {showNumber ? <span>{numberLabel}</span> : null}
               </div>
             ) : null}
+            {meta.marginGuide ? <div className="margin-guide-overlay"><span className="mg-line mg-top" style={{ top: geometry.marginTop }} /><span className="mg-line mg-bottom" style={{ bottom: geometry.marginBottom }} /><span className="mg-line mg-left" style={{ left: geometry.marginLeft }} /><span className="mg-line mg-right" style={{ right: geometry.marginRight }} /><span className="mg-line mg-center" /><span className="mg-label" style={{ left: geometry.marginLeft + 4, top: geometry.marginTop + 4 }}>margin guide</span></div> : null}
           </div>
         );
       })}

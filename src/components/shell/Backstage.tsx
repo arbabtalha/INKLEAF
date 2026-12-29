@@ -59,6 +59,7 @@ export function Backstage({ open, onClose }: { open: boolean; onClose: () => voi
       title: 'Open',
       cards: [
         { id: 'open-file', icon: 'folder2-open', title: 'Open from this device', description: '.docx, .txt, .md, .html or .inkleaf', action: () => run('file.open') },
+        { id: 'open-text', icon: 'files', title: 'Open several text files as one', description: 'Append multiple .txt files in a chosen order.', action: () => run('file.importText') },
         { id: 'recent', icon: 'clock-history', title: 'Recent documents', description: 'Documents saved in this browser.', action: () => run('file.recent') },
       ],
     },
@@ -87,6 +88,13 @@ export function Backstage({ open, onClose }: { open: boolean; onClose: () => voi
       title: 'Print',
       cards: [
         { id: 'print', icon: 'printer', title: 'Print or save as PDF', description: 'Uses this document’s page size, margins and headers.', action: () => run('file.print') },
+      ],
+    },
+    {
+      id: 'share',
+      title: 'Share',
+      cards: [
+        { id: 'share', icon: 'share', title: 'Share or copy document', description: 'Use Web Share, or copy the document text as a fallback.', action: () => run('file.share') },
       ],
     },
     {

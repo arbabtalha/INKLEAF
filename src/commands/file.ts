@@ -1,5 +1,7 @@
 import type { CommandDef } from './types';
 import { uiCommand } from './helpers';
+import { shareDocument } from '../lib/share';
+import { toPlainText } from '../io/exportText';
 
 const TAB = 'home' as const;
 
@@ -11,6 +13,7 @@ export const fileCommands: CommandDef[] = [
     ui.openDialog('templates'),
   ),
   uiCommand('file.open', 'Open', { tab: TAB, group: 'File', icon: 'folder2-open', shortcut: 'Ctrl+O', tier: 'P0' }, (ui) => ui.openPicker()),
+  uiCommand('file.importText', 'Open several text files as one', { tab: TAB, group: 'Open', icon: 'files', tier: 'P1', hint: 'Append multiple UTF-8 .txt files in a chosen order' }, (ui) => ui.openDialog('import-text')),
   uiCommand('file.recent', 'Recent documents', { tab: TAB, group: 'File', icon: 'clock-history', tier: 'P0' }, (ui) =>
     ui.openDialog('recent'),
   ),
@@ -44,4 +47,18 @@ export const fileCommands: CommandDef[] = [
   uiCommand('file.print', 'Print', { tab: TAB, group: 'Print', icon: 'printer', shortcut: 'Ctrl+P', tier: 'P0' }, (ui) =>
     ui.printDocument(),
   ),
+  {
+    id: 'file.share',
+    label: 'Share document',
+    tab: TAB,
+    group: 'Share',
+    icon: 'share',
+    tier: 'P1',
+    run: async ({ view, ui }) => {
+      const text = toPlainText(view.state.doc, ui.getMeta());
+      if (!text.trim()) { ui.notify('There is no document text to share.', 'neutral'); return; }
+      const result = await shareDocument(ui.getUi().docName || 'INKLEAF document', text);
+      ui.notify(result.message, result.ok ? 'success' : result.method === 'cancelled' ? 'neutral' : 'error');
+    },
+  },
 ];

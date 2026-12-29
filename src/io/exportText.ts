@@ -25,6 +25,7 @@ function inlineMarkdown(node: PMNode): string {
     else if (child.type.name === 'hard_break') out += '  \n';
     else if (child.type.name === 'endnote_ref') out += `<sup>${child.attrs.n}</sup>`;
     else if (child.type.name === 'image') out += `![${String(child.attrs.alt ?? '')}](${String(child.attrs.src).startsWith('data:') ? '' : String(child.attrs.src)})`;
+    else if (child.type.name === 'bookmark') out += `[${String(child.attrs.label || child.attrs.id || 'Bookmark')}](#${String(child.attrs.id)})`;
   });
   return out;
 }
@@ -60,13 +61,14 @@ export function toMarkdown(doc: PMNode, meta: DocMeta): string {
       case 'paragraph':
       case 'heading': {
         const text = inlineMarkdown(node);
+        const number = node.attrs.numberLabel ? `${String(node.attrs.numberLabel)} ` : '';
         if (node.type.name === 'heading') {
           const level = Number(node.attrs.level) || 1;
-          lines.push(`${'#'.repeat(Math.min(6, level))} ${text}`, '');
-        } else if (node.attrs.variant === 'caption') {
-          lines.push(`> ${text}`, '');
+          lines.push(`${'#'.repeat(Math.min(6, level))} ${number}${text}`, '');
+        } else if (node.attrs.variant === 'caption' || node.attrs.variant === 'pullquote') {
+          lines.push(`> ${number}${text}`, '');
         } else {
-          lines.push(text, '');
+          lines.push(`${number}${text}`, '');
         }
         break;
       }
@@ -93,7 +95,16 @@ export function toMarkdown(doc: PMNode, meta: DocMeta): string {
         lines.push('```', node.textContent, '```', '');
         break;
       case 'horizontal_rule':
-        lines.push('---', '');
+        lines.push(node.attrs.style === 'simple' ? '---' : String(node.attrs.character ?? '---'), '');
+        break;
+      case 'callout': {
+        const inner: string[] = [];
+        node.forEach((child) => { if (child.type.name === 'paragraph' || child.type.name === 'heading') inner.push(inlineMarkdown(child)); });
+        lines.push(...inner.map((line) => `> ${line}`), '');
+        break;
+      }
+      case 'equation':
+        lines.push(`${node.textContent}${node.attrs.number == null ? '' : ` (${String(node.attrs.number)})`}`, '');
         break;
       case 'page_break':
         lines.push('<!-- page break -->', '');
@@ -187,6 +198,10 @@ export function toPlainText(doc: PMNode, meta: DocMeta): string {
         lines.push(cells.join('\t'));
       });
       lines.push('');
+      return;
+    }
+    if (node.type.name === 'equation') {
+      lines.push(`${node.textContent}${node.attrs.number == null ? '' : ` (${String(node.attrs.number)})`}`, '');
       return;
     }
     if (node.type.name === 'page_break') {

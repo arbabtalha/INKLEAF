@@ -187,3 +187,31 @@
     page-break-after: avoid;
   }
 }
+
+/* Document-only EduPDF styles in the print pipeline. */
+.print-flow, .print-reflow {
+  font-family: var(--doc-font, 'Carlito', Calibri, sans-serif) !important;
+  font-size: var(--doc-font-size, 11pt) !important;
+  line-height: var(--doc-line-height, 1.45) !important;
+}
+.print-flow h1, .print-reflow h1 { color: var(--h1-color, #14201f) !important; font-size: var(--h1-size, 20pt) !important; }
+.print-flow h2, .print-reflow h2 { color: var(--h2-color, #14201f) !important; font-size: var(--h2-size, 15pt) !important; }
+.print-flow h3, .print-reflow h3 { color: var(--h3-color, #14201f) !important; font-size: var(--h3-size, 12.5pt) !important; }
+.print-flow .doc-p--first-line, .print-reflow .doc-p--first-line { text-indent: 1.5em; }
+.print-flow .doc-p--drop-cap::first-letter, .print-reflow .doc-p--drop-cap::first-letter { float: left; font-size: 3.2em; line-height: .85; padding: 4px 8px 0 0; font-weight: 700; }
+.print-flow .doc-callout, .print-reflow .doc-callout { border: 1px solid #cbd3d1; border-left-width: 4px; padding: 8px 12px; margin: 8px 0; break-inside: avoid; }
+.print-flow .doc-equation, .print-reflow .doc-equation { display: flex; justify-content: space-between; gap: 10px; border: 1px solid #cbd3d1; padding: 6px 10px; margin: 8px 0; break-inside: avoid; }
+.print-flow .doc-equation__number, .print-reflow .doc-equation__number { font-family: 'Cousine', monospace; font-weight: 700; }
+.print-flow .doc-table--mcq, .print-reflow .doc-table--mcq, .print-flow .doc-table--mcq td, .print-reflow .doc-table--mcq td { border: 0; }
+.print-flow .doc-table--striped tbody tr:nth-child(even), .print-reflow .doc-table--striped tbody tr:nth-child(even) { background: #f1f5f4; }
+.print-flow .doc-table--thick, .print-reflow .doc-table--thick { border: 3px double #14201f; }
+.print-flow .doc-h--chapter, .print-reflow .doc-h--chapter { break-before: page; page-break-before: always; padding-top: 38mm; text-align: center; }
+.margin-guide-overlay, .doc-page-break, .doc-page-gap { display: none !important; }
+@media print {
+  .page-sheet--grid, .page-sheet--lines { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .page-sheet--bordered { border: 3px solid var(--pb-color, #1e3a8a) !important; }
+}
+.print-page--grid { background-image: repeating-linear-gradient(0deg, rgba(37,99,235,.10) 0 1px, transparent 1px 8mm), repeating-linear-gradient(90deg, rgba(37,99,235,.10) 0 1px, transparent 1px 8mm) !important; }
+.print-page--lines { background-image: repeating-linear-gradient(0deg, transparent 0 9mm, rgba(37,99,235,.18) 9mm 9.3mm) !important; }
+.print-page--bordered { border: 3px solid var(--pb-color, #1e3a8a) !important; box-sizing: border-box; }
+.print-watermark span { display: inline-block; }

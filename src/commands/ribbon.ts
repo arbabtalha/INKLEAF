@@ -72,6 +72,17 @@ export const HOME_TAB: RibbonTab = {
       label: 'Editing',
       rows: [[cmd('edit.find'), cmd('edit.replace')], [cmd('edit.selectAll'), cmd('edit.commandSearch')], [cmd('edit.markdownTyping'), cmd('edit.autoFormatBold')]],
     },
+    {
+      id: 'tools',
+      label: 'Tools',
+      rows: [
+        [cmd('tools.smartQuotes'), cmd('tools.pasteClean'), cmd('tools.caseConverter'), cmd('tools.joinLines')],
+        [cmd('tools.duplicateLines'), cmd('tools.duplicateWords'), cmd('tools.repeatedPhrases'), cmd('tools.batchFind')],
+        [cmd('tools.deleteWords'), cmd('tools.autoHeadings'), cmd('tools.keywordHeadings'), cmd('tools.headingHierarchy')],
+        [cmd('tools.megaFormat'), cmd('tools.polish'), cmd('tools.masterFormat'), cmd('tools.headingNumbering')],
+        [cmd('tools.paragraphNumbers'), cmd('tools.autoNumberLines'), cmd('tools.firstLineIndent'), cmd('tools.sectionReorder'), cmd('tools.pinLines'), cmd('tools.textExpander')],
+      ],
+    },
   ],
 };
 
@@ -80,7 +91,17 @@ export const INSERT_TAB: RibbonTab = {
   label: 'Insert',
   groups: [
     { id: 'pages', label: 'Pages', rows: [[cmd('insert.pageBreak'), cmd('insert.blankPage')]] },
-    { id: 'tables', label: 'Tables', rows: [[cmd('insert.table')]] },
+    { id: 'tables', label: 'Tables', rows: [[cmd('insert.table'), cmd('insert.sheet'), cmd('insert.textTable'), cmd('insert.csvTable')]] },
+    {
+      id: 'edupdf-blocks',
+      label: 'Blocks',
+      rows: [
+        [cmd('insert.cover'), cmd('insert.autoCover'), cmd('insert.chapterOpener'), cmd('insert.callout')],
+        [cmd('insert.pullQuote'), cmd('insert.divider'), cmd('insert.sectionDivider'), cmd('insert.equation')],
+        [cmd('insert.renumberEquations'), cmd('insert.signature'), cmd('insert.fillBlanks'), cmd('insert.mcq')],
+        [cmd('insert.questionBank'), cmd('insert.bookmark')],
+      ],
+    },
     { id: 'illustrations', label: 'Illustrations', rows: [[cmd('insert.image')]] },
     { id: 'links', label: 'Links', rows: [[cmd('insert.link')]] },
     { id: 'comments', label: 'Comments', rows: [[cmd('insert.comment')]] },
@@ -118,7 +139,16 @@ export const LAYOUT_TAB: RibbonTab = {
     {
       id: 'page-background',
       label: 'Page background',
-      rows: [[control('page-color'), cmd('layout.watermark')]],
+      rows: [[control('page-color'), cmd('layout.watermark'), cmd('layout.pageColor'), cmd('layout.pageBorderToggle')], [cmd('layout.pageBorderColor'), cmd('layout.bgPattern'), cmd('layout.pageNumberStyle')]],
+    },
+    {
+      id: 'document-design',
+      label: 'Document design',
+      rows: [
+        [cmd('layout.styleTheme'), cmd('layout.academicTheme'), cmd('layout.headingPreset'), cmd('layout.fontPairing')],
+        [cmd('layout.headingGlow'), cmd('layout.dropCap'), cmd('layout.beautifulBullets'), cmd('layout.sectionBand')],
+        [cmd('layout.autoFit'), cmd('layout.marginGuideToggle')],
+      ],
     },
   ],
 };
@@ -129,6 +159,8 @@ export const REFERENCES_TAB: RibbonTab = {
   groups: [
     { id: 'toc', label: 'Table of contents', rows: [[cmd('references.toc'), cmd('references.updateToc')]] },
     { id: 'notes', label: 'Notes', rows: [[cmd('references.endnote'), cmd('references.notesPane')]] },
+    { id: 'analysis', label: 'Analysis', rows: [[cmd('references.analysis'), cmd('references.wordFrequency')], [cmd('references.boldTerms'), cmd('references.abbreviations'), cmd('references.orphanFixes')]] },
+    { id: 'generated', label: 'Generated tables', rows: [[cmd('references.glossary'), cmd('references.abbreviationsTable'), cmd('references.listEquations')]] },
   ],
 };
 
@@ -138,7 +170,7 @@ export const REVIEW_TAB: RibbonTab = {
   groups: [
     { id: 'comments', label: 'Comments', rows: [[cmd('review.newComment'), cmd('review.commentsPane')], [cmd('review.deleteResolvedComments')]] },
     { id: 'speech', label: 'Speech', rows: [[cmd('review.readAloud')]] },
-    { id: 'proofing', label: 'Proofing', rows: [[cmd('review.spellcheck'), cmd('review.wordCount')]] },
+    { id: 'proofing', label: 'Proofing', rows: [[cmd('review.spellcheck'), cmd('review.wordCount'), cmd('review.wordTarget'), cmd('review.readability')]] },
     { id: 'language', label: 'Language', rows: [[control('language')]] },
   ],
 };
@@ -152,7 +184,8 @@ export const VIEW_TAB: RibbonTab = {
       label: 'Views',
       rows: [
         [cmd('view.printLayout'), cmd('view.webLayout')],
-        [cmd('view.readMode'), cmd('view.focusMode')],
+        [cmd('view.readMode'), cmd('view.focusMode'), cmd('view.splitScreen')],
+        [cmd('view.printPreview'), cmd('view.repeatedWords')],
       ],
     },
     {
@@ -167,6 +200,7 @@ export const VIEW_TAB: RibbonTab = {
       id: 'zoom',
       label: 'Zoom',
       rows: [
+        [cmd('view.palette'), cmd('view.installApp')],
         [cmd('view.zoomIn'), cmd('view.zoomOut')],
         [cmd('view.zoom100'), cmd('view.fitWidth')],
       ],
@@ -195,7 +229,7 @@ export const TABLE_TAB: RibbonTab = {
       ],
     },
     { id: 'merge', label: 'Merge', rows: [[cmd('table.merge'), cmd('table.split'), cmd('table.headerRow')]] },
-    { id: 'table', label: 'Table', rows: [[cmd('table.insert'), cmd('table.delete')]] },
+    { id: 'table', label: 'Table', rows: [[cmd('table.insert'), cmd('table.sheet'), cmd('table.style'), cmd('table.delete')]] },
   ],
 };
 

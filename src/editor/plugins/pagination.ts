@@ -225,7 +225,7 @@ class PaginationView {
       return total;
     };
 
-    const blocks: { pos: number; top: number; height: number; name: string }[] = [];
+    const blocks: { pos: number; top: number; height: number; name: string; chapterOpener: boolean }[] = [];
     this.view.state.doc.forEach((node, offset) => {
       const el = this.view.nodeDOM(offset) as HTMLElement | null;
       if (!el || typeof el.offsetTop !== 'number') return;
@@ -234,6 +234,7 @@ class PaginationView {
         top: el.offsetTop - cfg.marginTop - sumBefore(offset),
         height: el.offsetHeight,
         name: node.type.name,
+        chapterOpener: node.type.name === 'heading' && node.attrs.chapterOpener === true,
       });
     });
     if (!blocks.length) return;
@@ -246,7 +247,8 @@ class PaginationView {
     let forceNext = false;
     let lastBottom = 0;
 
-    for (const block of blocks) {
+    for (let blockIndex = 0; blockIndex < blocks.length; blockIndex += 1) {
+      const block = blocks[blockIndex];
       let top = block.top;
       const h = block.height;
 
@@ -261,6 +263,30 @@ class PaginationView {
       }
 
       while (top > pageStart + contentH + 0.5) pageStart += stride;
+
+      const next = blocks[blockIndex + 1];
+      // A heading is kept with the following block when both fit on a fresh
+      // page. Without this constraint a heading can be stranded at the bottom.
+      if (next && block.name === 'heading' && next.name !== 'page_break'
+        && top + h <= pageStart + contentH + 0.5
+        && top + h + next.height > pageStart + contentH + 0.5
+        && h + next.height <= contentH + 0.5) {
+        const need = pageStart + contentH - top + gapTotal;
+        if (need > 0.5) {
+          breaks.push({ pos: block.pos, height: round(need) });
+          top += need;
+        }
+        pageStart += stride;
+      }
+
+      if (block.chapterOpener && blockIndex > 0) {
+        const need = pageStart + contentH - top + gapTotal;
+        if (need > 0.5) {
+          breaks.push({ pos: block.pos, height: round(need) });
+          top += need;
+        }
+        pageStart += stride;
+      }
 
       if (top + h > pageStart + contentH + 0.5 && h <= contentH + 0.5) {
         const need = pageStart + contentH - top + gapTotal;

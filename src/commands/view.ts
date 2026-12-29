@@ -1,5 +1,6 @@
 import type { CommandDef } from './types';
 import { uiCommand } from './helpers';
+import { installAsApp } from '../lib/pwa';
 
 const TAB = 'view' as const;
 
@@ -9,6 +10,11 @@ const zoom = (direction: 1 | -1) => (ui: import('../app/types').AppApi) => {
 };
 
 export const viewCommands: CommandDef[] = [
+  uiCommand('view.splitScreen', 'Split screen', { tab: TAB, group: 'Views', icon: 'layout-split', tier: 'P1', kind: 'toggle', isActive: (_s, ui) => ui.splitScreen }, (ui) => ui.setSplitScreen(!ui.getUi().splitScreen)),
+  uiCommand('view.repeatedWords', 'Highlight repeated words', { tab: TAB, group: 'Show', icon: 'search-heart', tier: 'P2', kind: 'toggle', isActive: (_s, ui) => ui.repeatedWords }, (ui) => ui.setRepeatedWords(!ui.getUi().repeatedWords)),
+  uiCommand('view.printPreview', 'Print preview simulator', { tab: TAB, group: 'Views', icon: 'eye', tier: 'P1' }, (ui) => ui.openDialog('print-preview')),
+  uiCommand('view.palette', 'Document colour palette', { tab: TAB, group: 'Appearance', icon: 'palette', tier: 'P2' }, (ui) => ui.openDialog('palette')),
+  { id: 'view.installApp', label: 'Install as app', tab: TAB, group: 'Appearance', icon: 'download', tier: 'P2', run: async ({ ui }) => { const result = await installAsApp(); ui.notify(result.message, result.ok ? 'success' : result.message.includes('registered') ? 'info' : 'error'); } },
   uiCommand(
     'view.printLayout',
     'Print layout',

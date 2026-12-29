@@ -11,6 +11,7 @@ import { createEditor, type EditorCallbacks } from '../../editor/editor';
 import { PageBackdrop } from './PageBackdrop';
 import { Ruler } from './Ruler';
 import { EmptyState } from './EmptyState';
+import { fontStack } from '../../editor/schema';
 
 export interface EditorCanvasProps {
   initialDoc: PMNode;
@@ -97,6 +98,17 @@ export function EditorCanvas({
     '--page-mr': `${geometry.marginRight}px`,
     '--page-strip': `${geometry.marginTop + streamHeight}px`,
     '--page-bg': pageColor ?? 'var(--page)',
+    '--doc-font': fontStack(meta.fontBody),
+    '--doc-heading-font': fontStack(meta.fontHeading ?? meta.fontBody),
+    '--doc-font-size': `${meta.bodyFontSize}pt`,
+    '--doc-line-height': String(meta.bodyLineHeight),
+    '--h1-color': meta.h1Color,
+    '--h2-color': meta.h2Color,
+    '--h3-color': meta.h3Color,
+    '--h1-size': `${meta.h1Size}pt`,
+    '--h2-size': `${meta.h2Size}pt`,
+    '--h3-size': `${meta.h3Size}pt`,
+    '--heading-glow': meta.headingGlow ? '0 2px 8px rgba(0,0,0,.22)' : 'none',
   };
 
   return (
@@ -111,7 +123,7 @@ export function EditorCanvas({
           style={isPrint ? { width: scaledWidth, height: scaledHeight } : undefined}
         >
           <div
-            className={`page-inner${isPrint ? '' : ' page-inner--flow'}`}
+            className={`page-inner${isPrint ? '' : ' page-inner--flow'}${meta.headingGlow ? ' doc-heading-glow' : ''}`}
             style={
               isPrint
                 ? { ...pageVars, width: geometry.width, height: stageHeight, transform: `scale(${zoom})` }

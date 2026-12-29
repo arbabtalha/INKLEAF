@@ -7,6 +7,7 @@ export type TabId = 'home' | 'insert' | 'layout' | 'references' | 'review' | 'vi
 
 export type DialogId =
   | 'templates'
+  | 'import-text'
   | 'insert-table'
   | 'insert-image'
   | 'link'
@@ -23,7 +24,14 @@ export type DialogId =
   | 'endnotes'
   | 'rename'
   | 'recent'
-  | 'date-time';
+  | 'date-time'
+  | 'edupdf-tools'
+  | 'edupdf-blocks'
+  | 'edupdf-design'
+  | 'word-target'
+  | 'sheet'
+  | 'print-preview'
+  | 'palette';
 
 export type PaneId = 'outline' | 'comments' | 'find' | 'styles' | 'history' | 'accessibility';
 
@@ -64,6 +72,8 @@ export interface UIState {
   showMarks: boolean;
   spellcheck: boolean;
   focusMode: boolean;
+  splitScreen: boolean;
+  repeatedWords: boolean;
   language: DocLanguage;
   pane: PaneId | null;
   dialog: DialogState | null;
@@ -107,6 +117,8 @@ export interface AppApi {
   toggleMarks(): void;
   toggleSpellcheck(): void;
   toggleFocusMode(): void;
+  setSplitScreen(enabled: boolean): void;
+  setRepeatedWords(enabled: boolean): void;
   focusEditor(): void;
   save(): Promise<void>;
   saveVersion(): Promise<void>;
