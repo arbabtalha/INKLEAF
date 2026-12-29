@@ -226,6 +226,8 @@ export interface Prefs {
   markdownTyping: boolean;
   autoFormatBold: boolean;
   zoom: number;
+  splitScreen: boolean;
+  repeatedWords: boolean;
 }
 
 export function loadPrefs(): Partial<Prefs> {

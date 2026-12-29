@@ -56,6 +56,8 @@ export const reviewCommands: CommandDef[] = [
   uiCommand('review.find', 'Find', { tab: TAB, group: 'Proofing', icon: 'search', shortcut: 'Ctrl+F', tier: 'P0' }, (ui) =>
     ui.setPane('find'),
   ),
+  uiCommand('review.wordTarget', 'Word target tracker', { tab: TAB, group: 'Proofing', icon: 'bullseye', tier: 'P1' }, (ui) => ui.openDialog('word-target', { tool: 'target' })),
+  uiCommand('review.readability', 'Readability score', { tab: TAB, group: 'Proofing', icon: 'bar-chart', tier: 'P2', isEnabled: (_state, ui) => ui.meta.language === 'en', hint: 'Flesch readability is available for English documents only.' }, (ui) => ui.openDialog('word-target', { tool: 'analysis' })),
   ...languages.map((language) =>
     uiCommand(
       `review.language.${language.id}`,

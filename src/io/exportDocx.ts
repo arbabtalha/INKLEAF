@@ -57,6 +57,10 @@ const hex = (color: string | null | undefined): string | undefined => {
   return undefined;
 };
 
+function defaultsFont(meta: DocMeta): string {
+  return meta.fontBody ?? 'Calibri';
+}
+
 function alignmentFor(align: string | null): (typeof AlignmentType)[keyof typeof AlignmentType] {
   switch (align) {
     case 'center':
@@ -119,8 +123,8 @@ async function loadImages(doc: PMNode): Promise<Map<string, ImageInfo>> {
 
 type MutableRunOptions = { -readonly [K in keyof IRunOptions]: IRunOptions[K] };
 
-function textRunOptions(marks: readonly Mark[], defaults: { font: string; size: number }): IRunOptions {
-  const options: MutableRunOptions = { font: defaults.font, size: defaults.size * 2 };
+function textRunOptions(marks: readonly Mark[], defaults: { font: string; size: number; color?: string }): IRunOptions {
+  const options: MutableRunOptions = { font: defaults.font, size: defaults.size * 2, ...(defaults.color ? { color: hex(defaults.color) } : {}) };
   for (const mark of marks) {
     switch (mark.type.name) {
       case 'strong':
@@ -162,7 +166,7 @@ function textRunOptions(marks: readonly Mark[], defaults: { font: string; size: 
   return options as IRunOptions;
 }
 
-function inlineToRuns(node: PMNode, images: Map<string, ImageInfo>, defaults: { font: string; size: number }, contentWidth: number): (TextRun | ExternalHyperlink)[] {
+function inlineToRuns(node: PMNode, images: Map<string, ImageInfo>, defaults: { font: string; size: number; color?: string }, contentWidth: number): (TextRun | ExternalHyperlink)[] {
   const runs: (TextRun | ExternalHyperlink)[] = [];
   node.forEach((child) => {
     if (child.isText) {
@@ -188,6 +192,10 @@ function inlineToRuns(node: PMNode, images: Map<string, ImageInfo>, defaults: { 
     if (child.type.name === 'image') {
       const run = imageRunFor(child, images, contentWidth);
       runs.push(run ?? new TextRun({ text: String(child.attrs.alt || '[image]'), italics: true }));
+      return;
+    }
+    if (child.type.name === 'bookmark') {
+      runs.push(new TextRun({ text: String(child.attrs.label || child.attrs.id || 'Bookmark'), ...textRunOptions([], defaults) }));
     }
   });
   return runs;
@@ -221,11 +229,16 @@ function paragraphFor(
   contentWidth: number,
   extra: { bulletLevel?: number; numbering?: { reference: string; level: number; instance: number }; pageBreakBefore?: boolean; checklistPrefix?: string } = {},
 ): Paragraph {
-  void meta;
   const attrs = node.attrs as Record<string, unknown>;
-  const defaults = { font: 'Calibri', size: 11 };
   const isHeading = node.type.name === 'heading';
   const level = isHeading ? Math.min(6, Number(attrs.level) || 1) : 0;
+  const headingSize = level === 1 ? meta.h1Size : level === 2 ? meta.h2Size : level === 3 ? meta.h3Size : meta.bodyFontSize;
+  const headingColor = level === 1 ? meta.h1Color : level === 2 ? meta.h2Color : meta.h3Color;
+  const defaults = {
+    font: isHeading ? (meta.fontHeading ?? meta.fontBody ?? 'Calibri') : (meta.fontBody ?? 'Calibri'),
+    size: isHeading ? headingSize : meta.bodyFontSize,
+    color: isHeading ? headingColor : undefined,
+  };
   const variant = attrs.variant as string | null;
 
   if (variant === 'title' || variant === 'subtitle' || variant === 'caption') {
@@ -250,6 +263,7 @@ function paragraphFor(
   }
 
   const runs = inlineToRuns(node, images, defaults, contentWidth);
+  if (attrs.numberLabel) runs.unshift(new TextRun({ text: `${String(attrs.numberLabel)} `, bold: isHeading, font: defaults.font, size: Math.round(defaults.size * 2), color: hex(defaults.color) }));
   if (extra.checklistPrefix) runs.unshift(new TextRun({ text: extra.checklistPrefix, font: 'Arial', size: 20 }));
   const headingLevels = [
     HeadingLevel.HEADING_1,
@@ -268,14 +282,17 @@ function paragraphFor(
     pageBreakBefore: extra.pageBreakBefore,
     bullet: extra.bulletLevel != null ? { level: Math.min(8, extra.bulletLevel) } : undefined,
     numbering: extra.numbering,
-    indent: attrs.indent ? { left: Math.round(Number(attrs.indent) * 720) } : undefined,
+    indent: attrs.indent || attrs.firstLineIndent ? {
+      left: attrs.indent ? Math.round(Number(attrs.indent) * 720) : undefined,
+      firstLine: attrs.firstLineIndent ? 360 : undefined,
+    } : undefined,
     spacing: {
       line: attrs.lineHeight ? Math.round(Number(attrs.lineHeight) * 240) : 276,
       before: attrs.spaceBefore != null ? Math.round(Number(attrs.spaceBefore) * 20) : undefined,
       after: attrs.spaceAfter != null ? Math.round(Number(attrs.spaceAfter) * 20) : undefined,
     },
-    shading: attrs.shading ? { fill: hex(attrs.shading as string) } : undefined,
-    border: attrs.border
+    shading: attrs.shading || attrs.coverStyle ? { fill: hex(attrs.shading as string) ?? (attrs.coverStyle === 'modern' ? '344E7D' : attrs.coverStyle === 'urdu' ? 'FFFDF0' : 'E8EEF9') } : undefined,
+    border: attrs.border || attrs.coverStyle === 'minimal'
       ? {
           top: { style: BorderStyle.SINGLE, size: 4, color: '7C8D8A' },
           bottom: { style: BorderStyle.SINGLE, size: 4, color: '7C8D8A' },
@@ -343,13 +360,39 @@ function blockToChildren(
       return [];
     }
     case 'horizontal_rule': {
+      const style = String(node.attrs.style ?? 'simple');
+      const character = String(node.attrs.character ?? '---');
       return [
         new Paragraph({
-          border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: 'CBD3D1' } },
-          children: [new TextRun({ text: '' })],
+          border: style === 'simple' || style === 'auto' ? { bottom: { style: BorderStyle.SINGLE, size: 6, color: 'CBD3D1' } } : undefined,
+          children: [new TextRun({ text: style === 'simple' ? '' : character || '---', font: defaultsFont(meta), size: 20 })],
+          alignment: style === 'simple' ? undefined : AlignmentType.CENTER,
           spacing: { before: 120, after: 120 },
         }),
       ];
+    }
+    case 'callout': {
+      const children: Paragraph[] = [];
+      const fills: Record<string, string> = { info: 'EFF6FF', warning: 'FFFbeb'.toUpperCase(), tip: 'F0FDF4', note: 'FAF5FF', important: 'FEF2F2', urdu: 'FFFDF0' };
+      node.forEach((child) => {
+        if (child.type.name === 'paragraph' || child.type.name === 'heading') {
+          children.push(new Paragraph({
+            children: inlineToRuns(child, images, { font: defaultsFont(meta), size: meta.bodyFontSize }, contentWidth),
+            border: { left: { style: BorderStyle.SINGLE, size: 16, color: '3B82F6' } },
+            shading: { fill: fills[String(node.attrs.variant ?? 'info')] ?? fills.info },
+            spacing: { before: 80, after: 80 },
+          }));
+        }
+      });
+      return children.length ? children : [new Paragraph({ children: [new TextRun({ text: node.textContent })] })];
+    }
+    case 'equation': {
+      const number = node.attrs.number == null ? '' : ` (${String(node.attrs.number)})`;
+      return [new Paragraph({
+        children: [new TextRun({ text: node.textContent || 'Equation', font: defaultsFont(meta), size: Math.round(meta.bodyFontSize * 2) }), new TextRun({ text: number, bold: true })],
+        alignment: AlignmentType.CENTER,
+        spacing: { before: 120, after: 120 },
+      })];
     }
     case 'image': {
       const run = imageRunFor(node, images, contentWidth);
@@ -393,7 +436,10 @@ function blockToChildren(
     }
     case 'table': {
       const rows: TableRow[] = [];
+      const tableStyle = String(node.attrs.style ?? 'default');
+      let rowIndex = 0;
       node.forEach((row) => {
+        const currentRow = rowIndex++;
         const cells: TableCell[] = [];
         row.forEach((cell) => {
           const cellChildren: (Paragraph | Table)[] = [];
@@ -405,7 +451,11 @@ function blockToChildren(
               }),
             );
           });
-          const background = cell.attrs.background ? hex(String(cell.attrs.background)) : undefined;
+          const background = cell.attrs.background
+            ? hex(String(cell.attrs.background))
+            : tableStyle === 'striped' && currentRow % 2 === 1 ? 'F1F5F4'
+              : tableStyle === 'colorful' && currentRow === 0 ? 'E8EEF9'
+                : undefined;
           cells.push(
             new TableCell({
               children: cellChildren.length ? cellChildren : [new Paragraph({ children: [new TextRun({ text: '' })] })],
@@ -422,6 +472,11 @@ function blockToChildren(
         new Table({
           rows,
           width: { size: 100, type: WidthType.PERCENTAGE },
+          borders: tableStyle === 'minimal' || tableStyle === 'mcq'
+            ? { top: { style: BorderStyle.NONE }, bottom: { style: BorderStyle.NONE }, left: { style: BorderStyle.NONE }, right: { style: BorderStyle.NONE }, insideHorizontal: { style: BorderStyle.NONE }, insideVertical: { style: BorderStyle.NONE } }
+            : tableStyle === 'thick'
+              ? { top: { style: BorderStyle.DOUBLE, size: 12, color: '14201F' }, bottom: { style: BorderStyle.DOUBLE, size: 12, color: '14201F' }, left: { style: BorderStyle.DOUBLE, size: 12, color: '14201F' }, right: { style: BorderStyle.DOUBLE, size: 12, color: '14201F' } }
+              : undefined,
         }),
       ];
     }

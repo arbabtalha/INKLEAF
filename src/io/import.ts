@@ -28,7 +28,7 @@ const styleMap = [
   'p:ordered-list(2) => ol > li > ol > li:fresh',
 ];
 
-function paragraphsFromText(text: string): PMNode {
+export function paragraphsFromText(text: string): PMNode {
   const lines = text.replace(/\r\n?/g, '\n').split('\n');
   const nodes = lines.map((line) => {
     if (!line.trim()) return schema.nodes.paragraph.create();

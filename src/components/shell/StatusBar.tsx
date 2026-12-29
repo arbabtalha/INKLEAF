@@ -33,6 +33,8 @@ export function StatusBar() {
   const viewAnchor = useRef<HTMLButtonElement>(null);
 
   const page = currentPage(view);
+  const wordTarget = ui.meta.wordTarget;
+  const targetPercent = wordTarget ? Math.min(100, Math.round((ui.wordCount / Math.max(1, wordTarget)) * 100)) : 0;
   const languages = Object.entries(LANGUAGE_LABELS) as [DocLanguage, string][];
   const languageItems: MenuItem[] = languages.map(([id, label]) => ({
     id,
@@ -64,6 +66,7 @@ export function StatusBar() {
           {ui.wordCount.toLocaleString()} words
         </button>
         <span className="status-item">{ui.charCount.toLocaleString()} characters</span>
+        {wordTarget ? <button type="button" className="status-item status-item--target" onClick={() => run('review.wordTarget')} title="Edit word target"><span>{ui.wordCount.toLocaleString()} / {wordTarget.toLocaleString()} words · {targetPercent}%</span><span className="status-target-track"><span style={{ width: `${targetPercent}%` }} /></span></button> : null}
         <span className="status-sep" />
         <button
           ref={langAnchor}

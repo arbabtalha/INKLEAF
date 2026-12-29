@@ -2,6 +2,8 @@ import type { EditorView } from 'prosemirror-view';
 import { isSafePageColor, type DocMeta } from '../editor/docMeta';
 import { geometryFor } from '../editor/geometry';
 import { getPagination } from '../editor/plugins/pagination';
+import { fontStack } from '../editor/schema';
+import { buildPageNumberLabel } from '../editor/textTools';
 
 export interface PrintOptions {
   view: EditorView;
@@ -31,7 +33,21 @@ function buildHeaderFooter(position: 'header' | 'footer', html: string): string 
     .join('')}</div>`;
 }
 
-function cloneFlow(view: EditorView, contentWidth: number, keepGaps: boolean): HTMLElement {
+function applyDocumentVariables(element: HTMLElement, meta: DocMeta): void {
+  element.style.setProperty('--doc-font', fontStack(meta.fontBody));
+  element.style.setProperty('--doc-heading-font', fontStack(meta.fontHeading ?? meta.fontBody));
+  element.style.setProperty('--doc-font-size', `${meta.bodyFontSize}pt`);
+  element.style.setProperty('--doc-line-height', String(meta.bodyLineHeight));
+  element.style.setProperty('--h1-color', meta.h1Color);
+  element.style.setProperty('--h2-color', meta.h2Color);
+  element.style.setProperty('--h3-color', meta.h3Color);
+  element.style.setProperty('--h1-size', `${meta.h1Size}pt`);
+  element.style.setProperty('--h2-size', `${meta.h2Size}pt`);
+  element.style.setProperty('--h3-size', `${meta.h3Size}pt`);
+  element.style.setProperty('--pb-color', meta.pageBorderColor);
+}
+
+function cloneFlow(view: EditorView, contentWidth: number, keepGaps: boolean, meta: DocMeta): HTMLElement {
   const clone = (view.dom as HTMLElement).cloneNode(true) as HTMLElement;
   clone.classList.add('print-flow');
   clone.removeAttribute('spellcheck');
@@ -52,6 +68,7 @@ function cloneFlow(view: EditorView, contentWidth: number, keepGaps: boolean): H
   clone.style.minHeight = '0';
   clone.style.outline = 'none';
   clone.style.boxShadow = 'none';
+  applyDocumentVariables(clone, meta);
   return clone;
 }
 
@@ -74,6 +91,7 @@ export async function printDocument({ view, meta, name, paginated }: PrintOption
   }
 
   const root = document.createElement('div');
+  applyDocumentVariables(root, meta);
   root.id = 'print-root';
   root.setAttribute('aria-hidden', 'true');
 
@@ -86,16 +104,18 @@ export async function printDocument({ view, meta, name, paginated }: PrintOption
     const headerText = firstHidden ? '' : tokens(meta.header, page, pages, name);
     const footerText = firstHidden ? '' : tokens(meta.footer, page, pages, name);
     const header = buildHeaderFooter('header', headerText);
+    const numberLabel = meta.pageNumberStyle === 'none' ? '' : buildPageNumberLabel(page, meta.pageNumberStyle, meta.pageNumberCustom);
+    const showNumber = meta.pageNumbers && !firstHidden && Boolean(numberLabel);
     const footer =
       buildHeaderFooter('footer', footerText) ||
-      (meta.pageNumbers && !firstHidden ? '<div class="print-footer"></div>' : '');
-    const number = meta.pageNumbers && !firstHidden ? `<div class="print-page-number">${page}</div>` : '';
+      (showNumber ? '<div class="print-footer"></div>' : '');
+    const number = showNumber ? `<div class="print-page-number">${escapeHtml(numberLabel)}</div>` : '';
     const watermark = meta.watermark
-      ? `<div class="print-watermark" aria-hidden="true"><span>${escapeHtml(meta.watermark)}</span></div>`
+      ? `<div class="print-watermark" aria-hidden="true"><span style="color:${meta.watermarkColor};opacity:${meta.watermarkOpacity / 100};transform:rotate(${meta.watermarkAngle}deg)">${escapeHtml(meta.watermark)}</span></div>`
       : '';
     const headerTop = Math.max(18, Math.round(geometry.marginTop * 0.42));
     const footerBottom = Math.max(18, Math.round(geometry.marginBottom * 0.42));
-    return `<section class="print-page" style="width:${geometry.width}px;height:${geometry.height}px;background:${pageColor};--print-ml:${geometry.marginLeft}px;--print-mr:${geometry.marginRight}px;--print-mt:${headerTop}px;--print-mb:${footerBottom}px">
+    return `<section class="print-page${meta.pageBorder ? ' print-page--bordered' : ''}${meta.bgPattern !== 'none' ? ` print-page--${meta.bgPattern}` : ''}" style="width:${geometry.width}px;height:${geometry.height}px;background:${pageColor};--print-ml:${geometry.marginLeft}px;--print-mr:${geometry.marginRight}px;--print-mt:${headerTop}px;--print-mb:${footerBottom}px;--pb-color:${meta.pageBorderColor}">
       ${watermark}
       ${header}
       ${body}
@@ -106,7 +126,7 @@ export async function printDocument({ view, meta, name, paginated }: PrintOption
 
   if (paginated && pagination) {
     pageStyle.textContent = `@page { size: ${pxToMm(geometry.width)}mm ${pxToMm(geometry.height)}mm; margin: 0; }`;
-    const baseClone = cloneFlow(view, geometry.contentWidth, true);
+    const baseClone = cloneFlow(view, geometry.contentWidth, true, meta);
     for (let index = 0; index < pages; index += 1) {
       const clone = baseClone.cloneNode(true) as HTMLElement;
       const offset = index * stride;
@@ -120,7 +140,7 @@ export async function printDocument({ view, meta, name, paginated }: PrintOption
     // the reflowed column with the document's margins. No header, footer or
     // page number is invented here, because there are no measured pages.
     pageStyle.textContent = `@page { size: ${pxToMm(geometry.width)}mm ${pxToMm(geometry.height)}mm; margin: ${pxToMm(geometry.marginTop)}mm ${pxToMm(geometry.marginRight)}mm ${pxToMm(geometry.marginBottom)}mm ${pxToMm(geometry.marginLeft)}mm; }`;
-    const clone = cloneFlow(view, geometry.contentWidth, false);
+    const clone = cloneFlow(view, geometry.contentWidth, false, meta);
     root.innerHTML = `<div class="print-reflow" style="width:${geometry.contentWidth}px;background:${pageColor}">${clone.outerHTML}</div>`;
   }
 

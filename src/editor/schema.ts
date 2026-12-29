@@ -52,7 +52,11 @@ export interface ParagraphAttrs {
   indent: number;
   shading: string | null;
   border: boolean;
-  variant: 'title' | 'subtitle' | 'caption' | null;
+  variant: 'title' | 'subtitle' | 'caption' | 'pullquote' | null;
+  firstLineIndent: boolean;
+  numberLabel: string | null;
+  dropCap: boolean;
+  coverStyle: 'classic' | 'modern' | 'minimal' | 'urdu' | null;
   /** Table-of-contents entry metadata (generated, editable text). */
   toc: boolean;
   tocLevel: number;
@@ -69,6 +73,10 @@ export const DEFAULT_PARAGRAPH_ATTRS: ParagraphAttrs = {
   shading: null,
   border: false,
   variant: null,
+  firstLineIndent: false,
+  numberLabel: null,
+  dropCap: false,
+  coverStyle: null,
   toc: false,
   tocLevel: 0,
   tocHref: null,
@@ -84,6 +92,10 @@ const paragraphAttributes = {
   shading: { default: null },
   border: { default: false },
   variant: { default: null },
+  firstLineIndent: { default: false },
+  numberLabel: { default: null },
+  dropCap: { default: false },
+  coverStyle: { default: null },
   toc: { default: false },
   tocLevel: { default: 0 },
   tocHref: { default: null },
@@ -122,6 +134,11 @@ function blockDOM(
   if (extraClass) classes.push(extraClass);
   if (attrs.border) classes.push('doc-p--bordered');
   if (attrs.variant) classes.push(`doc-p--${attrs.variant}`);
+  if (attrs.firstLineIndent) classes.push('doc-p--first-line');
+  if (attrs.dropCap) classes.push('doc-p--drop-cap');
+  if (attrs.coverStyle) classes.push(`doc-p--cover-${attrs.coverStyle}`);
+  if (attrs.numberLabel) domAttrs['data-number'] = attrs.numberLabel;
+  if (attrs.coverStyle) domAttrs['data-cover-style'] = attrs.coverStyle;
   if (attrs.toc) {
     classes.push('doc-toc-entry');
     domAttrs['data-toc-level'] = String(attrs.tocLevel ?? 0);
@@ -151,6 +168,13 @@ function parseParagraphAttrs(dom: HTMLElement): Partial<ParagraphAttrs> {
   if (dom.classList.contains('doc-p--title')) attrs.variant = 'title';
   else if (dom.classList.contains('doc-p--subtitle')) attrs.variant = 'subtitle';
   else if (dom.classList.contains('doc-p--caption')) attrs.variant = 'caption';
+  else if (dom.classList.contains('doc-p--pullquote')) attrs.variant = 'pullquote';
+  attrs.firstLineIndent = dom.classList.contains('doc-p--first-line');
+  attrs.dropCap = dom.classList.contains('doc-p--drop-cap');
+  const numberLabel = dom.getAttribute('data-number');
+  if (numberLabel) attrs.numberLabel = numberLabel;
+  const coverStyle = dom.getAttribute('data-cover-style');
+  if (coverStyle === 'classic' || coverStyle === 'modern' || coverStyle === 'minimal' || coverStyle === 'urdu') attrs.coverStyle = coverStyle;
   if (dom.classList.contains('doc-toc-entry')) {
     attrs.toc = true;
     attrs.tocLevel = Number(dom.getAttribute('data-toc-level') ?? 0);
@@ -174,17 +198,30 @@ const heading: NodeSpec = {
   content: 'inline*',
   group: 'block',
   defining: true,
-  attrs: { level: { default: 1 }, bookmark: { default: null }, ...paragraphAttributes },
+  attrs: {
+    level: { default: 1 },
+    bookmark: { default: null },
+    chapterOpener: { default: false },
+    ...paragraphAttributes,
+  },
   parseDOM: [1, 2, 3, 4, 5, 6].map((level) => ({
     tag: `h${level}`,
-    getAttrs: (dom: HTMLElement) => ({ level, bookmark: dom.id || null, ...parseParagraphAttrs(dom) }),
+    getAttrs: (dom: HTMLElement) => ({
+      level,
+      bookmark: dom.id || null,
+      chapterOpener: dom.classList.contains('doc-h--chapter'),
+      ...parseParagraphAttrs(dom),
+    }),
   })),
   toDOM: (node) =>
     blockDOM(
       `h${Math.min(6, Math.max(1, node.attrs.level as number))}`,
       node.attrs as ParagraphAttrs,
-      'doc-h',
-      node.attrs.bookmark ? { id: String(node.attrs.bookmark) } : {},
+      `doc-h${node.attrs.chapterOpener ? ' doc-h--chapter' : ''}`,
+      {
+        ...(node.attrs.bookmark ? { id: String(node.attrs.bookmark) } : {}),
+        ...(node.attrs.chapterOpener ? { 'data-chapter-opener': 'true' } : {}),
+      },
     ),
 };
 
@@ -215,8 +252,30 @@ const horizontalRule: NodeSpec = {
   group: 'block',
   atom: true,
   selectable: false,
-  parseDOM: [{ tag: 'hr' }],
-  toDOM: () => ['hr', { class: 'doc-rule' }],
+  attrs: {
+    style: { default: 'simple' },
+    character: { default: '---' },
+  },
+  parseDOM: [
+    { tag: 'hr', getAttrs: (dom) => ({ style: dom.getAttribute('data-style') || 'simple', character: dom.getAttribute('data-character') || '---' }) },
+    {
+      tag: 'div[data-divider]',
+      getAttrs: (dom) => ({
+        style: dom.getAttribute('data-style') || 'custom',
+        character: dom.getAttribute('data-character') || dom.textContent || '---',
+      }),
+    },
+  ],
+  toDOM: (node) => {
+    const style = String(node.attrs.style ?? 'simple');
+    const character = String(node.attrs.character ?? '---');
+    if (style === 'simple') return ['hr', { class: 'doc-rule', 'data-style': style },];
+    return [
+      'div',
+      { class: `doc-rule doc-rule--${style}`, 'data-divider': style, 'data-style': style, 'data-character': character },
+      ['span', { class: 'doc-rule__characters' }, character],
+    ];
+  },
 };
 
 const pageBreak: NodeSpec = {
@@ -229,6 +288,64 @@ const pageBreak: NodeSpec = {
     'div',
     { class: 'doc-page-break', 'data-page-break': 'true', contenteditable: 'false' },
     ['span', { class: 'doc-page-break__label' }, 'Page break'],
+  ],
+};
+
+const callout: NodeSpec = {
+  content: 'block+',
+  group: 'block',
+  defining: true,
+  attrs: { variant: { default: 'info' } },
+  parseDOM: [{ tag: 'div[data-callout]', getAttrs: (dom) => ({ variant: dom.getAttribute('data-callout') || 'info' }) }],
+  toDOM: (node) => [
+    'div',
+    { class: `doc-callout doc-callout--${String(node.attrs.variant ?? 'info')}`, 'data-callout': String(node.attrs.variant ?? 'info') },
+    0,
+  ],
+};
+
+const equation: NodeSpec = {
+  content: 'inline*',
+  group: 'block',
+  defining: true,
+  attrs: { number: { default: null } },
+  parseDOM: [{
+    tag: 'div[data-equation]',
+    contentElement: (dom) => dom.querySelector('.doc-equation__math') ?? dom,
+    getAttrs: (dom) => ({ number: dom.getAttribute('data-equation-number') ? Number(dom.getAttribute('data-equation-number')) : null }),
+  }],
+  toDOM: (node) => [
+    'div',
+    {
+      class: 'doc-equation',
+      'data-equation': 'true',
+      'data-equation-number': node.attrs.number == null ? null : String(node.attrs.number),
+    },
+    ['span', { class: 'doc-equation__math' }, 0],
+    ['span', { class: 'doc-equation__number' }, node.attrs.number == null ? '' : `(${String(node.attrs.number)})`],
+  ],
+};
+
+const bookmark: NodeSpec = {
+  inline: true,
+  group: 'inline',
+  atom: true,
+  selectable: true,
+  attrs: { id: { default: '' }, label: { default: '' } },
+  parseDOM: [{
+    tag: 'a[data-bookmark]',
+    getAttrs: (dom) => ({ id: dom.getAttribute('data-bookmark') || dom.id || '', label: dom.textContent || dom.getAttribute('data-label') || '' }),
+  }],
+  toDOM: (node) => [
+    'a',
+    {
+      class: 'doc-bookmark',
+      id: String(node.attrs.id),
+      href: `#${String(node.attrs.id)}`,
+      'data-bookmark': String(node.attrs.id),
+      'data-label': String(node.attrs.label ?? ''),
+    },
+    String(node.attrs.label || node.attrs.id || 'Bookmark'),
   ],
 };
 
@@ -302,6 +419,21 @@ const tableNodesSpec = tableNodes({
     },
   },
 });
+
+const baseTableSpec = tableNodesSpec.table;
+tableNodesSpec.table = {
+  ...baseTableSpec,
+  attrs: { style: { default: 'default' } },
+  parseDOM: [{
+    tag: 'table',
+    getAttrs: (dom) => ({ style: dom.getAttribute('data-table-style') || 'default' }),
+  }],
+  toDOM: (node) => [
+    'table',
+    { class: `doc-table doc-table--${String(node.attrs.style ?? 'default')}`, 'data-table-style': String(node.attrs.style ?? 'default') },
+    0,
+  ],
+};
 
 /* -------------------------------------------------------------------------- */
 /* Marks                                                                       */
@@ -461,21 +593,23 @@ const orderedList: NodeSpec = {
 };
 
 const bulletList: NodeSpec = {
-  attrs: { tight: { default: false }, checklist: { default: false } },
+  attrs: { tight: { default: false }, checklist: { default: false }, bullet: { default: null } },
   parseDOM: [
     {
       tag: 'ul',
       getAttrs: (dom: HTMLElement) => ({
         tight: dom.hasAttribute('data-tight') ? dom.getAttribute('data-tight') === 'true' : false,
         checklist: dom.hasAttribute('data-checklist') ? dom.getAttribute('data-checklist') === 'true' : false,
+        bullet: dom.getAttribute('data-bullet'),
       }),
     },
   ],
   toDOM: (node) => [
     'ul',
     {
-      class: `doc-list${node.attrs.tight ? ' doc-list--tight' : ''}${node.attrs.checklist ? ' doc-list--checklist' : ''}`,
+      class: `doc-list${node.attrs.tight ? ' doc-list--tight' : ''}${node.attrs.checklist ? ' doc-list--checklist' : ''}${node.attrs.bullet ? ' doc-list--custom-bullet' : ''}`,
       'data-checklist': node.attrs.checklist ? 'true' : null,
+      'data-bullet': node.attrs.bullet ? String(node.attrs.bullet) : null,
     },
     0,
   ],
@@ -574,6 +708,9 @@ export const schema = new Schema({
     blockquote,
     horizontal_rule: horizontalRule,
     page_break: pageBreak,
+    callout,
+    equation,
+    bookmark,
     image,
     code_block: codeBlock,
     bullet_list: bulletList,
@@ -599,6 +736,8 @@ export const BLOCK_NODES = [
   'blockquote',
   'horizontal_rule',
   'page_break',
+  'callout',
+  'equation',
   'image',
   'code_block',
   'bullet_list',

@@ -10,11 +10,12 @@ export interface DialogProps {
   footer?: ReactNode;
   width?: number;
   eyebrow?: string;
+  fullScreen?: boolean;
 }
 
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-export function Dialog({ title, description, onClose, children, footer, width = 520, eyebrow }: DialogProps) {
+export function Dialog({ title, description, onClose, children, footer, width = 520, eyebrow, fullScreen = false }: DialogProps) {
   const surface = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const descriptionId = useId();
@@ -81,8 +82,8 @@ export function Dialog({ title, description, onClose, children, footer, width = 
   return createPortal(
     <div className={`dialog-backdrop${closing ? ' is-closing' : ''}`} onMouseDown={(event) => event.target === event.currentTarget && requestClose()}>
       <div
-        className={`dialog${closing ? ' is-closing' : ''}`}
-        style={{ width }}
+        className={`dialog${fullScreen ? ' dialog--full-screen' : ''}${closing ? ' is-closing' : ''}`}
+        style={{ width: fullScreen ? undefined : width }}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

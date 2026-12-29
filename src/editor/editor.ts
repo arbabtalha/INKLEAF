@@ -22,6 +22,7 @@ import { changeFontSize, changeIndent, clearFormatting, insertPageBreak, isInLis
 import { paginationPlugin, type PaginationConfig } from './plugins/pagination';
 import { findPlugin } from './plugins/find';
 import { activeCommentPlugin } from './plugins/activeComment';
+import { repeatedWordsPlugin } from './plugins/repeatedWords';
 import type { PasteBehavior } from '../app/types';
 import { normalizeClipboardUrl, stripSourceFormatting } from './paste';
 import { isSafeHyperlink } from './safeUrl';
@@ -191,6 +192,7 @@ export function createEditor(
     paginationPlugin(callbacks.getPaginationConfig),
     findPlugin(),
     activeCommentPlugin(),
+    repeatedWordsPlugin(),
   ];
 
   const state = EditorState.create({ doc, schema, plugins });

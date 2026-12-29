@@ -129,6 +129,8 @@ export const tableCommands: CommandDef[] = [
     isEnabled: inTableEnabled,
     run: pm(() => deleteTable),
   },
+  uiCommand('table.sheet', 'Sheet editor', { tab: TAB, group: 'Table', icon: 'grid-3x3', tier: 'P1' }, (ui) => ui.openDialog('sheet')),
+  uiCommand('table.style', 'Table styles', { tab: TAB, group: 'Table', icon: 'paint-bucket', tier: 'P1' }, (ui) => ui.openDialog('edupdf-design', { tool: 'table-styles' })),
   uiCommand(
     'table.insert',
     'Insert table',

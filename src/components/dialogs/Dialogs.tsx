@@ -17,6 +17,13 @@ import { SymbolsDialog } from './SymbolsDialog';
 import { TemplatesDialog } from './TemplatesDialog';
 import { WatermarkDialog } from './WatermarkDialog';
 import { WordCountDialog } from './WordCountDialog';
+import { EduPDFDialog } from './EduPDFDialog';
+import { BlockDialog } from './BlockDialog';
+import { DesignDialog } from './DesignDialog';
+import { PrintPreviewDialog } from './PrintPreviewDialog';
+import { ColorPaletteDialog } from './ColorPaletteDialog';
+import { SheetDialog } from './SheetDialog';
+import { ImportTextDialog } from './ImportTextDialog';
 
 export function Dialogs() {
   const { ui } = useApp();
@@ -26,6 +33,8 @@ export function Dialogs() {
   switch (id) {
     case 'templates':
       return <TemplatesDialog />;
+    case 'import-text':
+      return <ImportTextDialog />;
     case 'insert-table':
       return <InsertTableDialog />;
     case 'insert-image':
@@ -60,6 +69,20 @@ export function Dialogs() {
       return <RecentDialog />;
     case 'date-time':
       return <DateTimeDialog />;
+    case 'edupdf-tools':
+      return <EduPDFDialog key={String(payload?.tool ?? 'tools')} />;
+    case 'edupdf-blocks':
+      return <BlockDialog key={String(payload?.tool ?? 'blocks')} />;
+    case 'edupdf-design':
+      return <DesignDialog key={String(payload?.tool ?? 'design')} />;
+    case 'word-target':
+      return <EduPDFDialog key={String(payload?.tool ?? id)} />;
+    case 'sheet':
+      return <SheetDialog />;
+    case 'print-preview':
+      return <PrintPreviewDialog />;
+    case 'palette':
+      return <ColorPaletteDialog />;
     default:
       return null;
   }

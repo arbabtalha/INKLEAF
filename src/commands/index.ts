@@ -8,11 +8,13 @@ import { viewCommands } from './view';
 import { tableCommands } from './table';
 import { fileCommands } from './file';
 import { helpCommands } from './help';
+import { toolsCommands } from './tools';
 
 /** Every command in the product, in documentation order. */
 export const COMMANDS: CommandDef[] = [
   ...fileCommands,
   ...homeCommands,
+  ...toolsCommands,
   ...insertCommands,
   ...layoutCommands,
   ...referenceCommands,
